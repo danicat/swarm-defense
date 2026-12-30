@@ -1,6 +1,6 @@
 # Swarm Defense
 
-[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat-or-square&logo=go)](https://go.dev)
+[![Go Version](https://img.shields.io/badge/Go-1.27+-00ADD8?style=flat-or-square&logo=go)](https://go.dev)
 [![Engine](https://img.shields.io/badge/Engine-Ebitengine-6c5ce7?style=flat-or-square)](https://ebitengine.org)
 
 **Swarm Defense** is a feature-complete 2D tower defense survival game built entirely using the [Go programming language](https://go.dev) and the [Ebitengine](https://ebitengine.org) 2D game engine. 
@@ -31,13 +31,13 @@ The codebase was decomposed by the AI swarm into highly cohesive, specialized mo
 
 | File | Purpose |
 | :--- | :--- |
-| `main.go` | Entry point that initializes the OS window, configures audio contexts, and launches the Ebitengine game loop. |
-| `game.go` | Controls core scene transitions, phase switching (build/battle), level updates, and frame-by-frame orchestration. |
-| `entities.go` | Defines state models, attack patterns, stat blocks, and movement pathfinding for players, towers, and monsters. |
-| `sprites.go` | Houses custom binary/bitmap rendering definitions, programmatically designing every frame of sprite and tile animation on the fly. |
-| `sound.go` | Contains mathematical sound synth generators that calculate and pipe live audio frequencies directly to the OS audio stream. |
-| `ui.go` | Renders HUD overlays, coin trackers, health bars, retro menus, and dialogs. |
-| `save.go` | Handles local IO operation to safely serialize, persist, and load player high-scores. |
+| `internal/sim/` | Pure deterministic 60 Hz gameplay simulation (`Sim`, entities, pathfinding, wave progression) with zero Ebitengine or OS dependencies. |
+| `main.go` | Entry point that initializes the OS window and launches the Ebitengine game loop. |
+| `game.go` | Thin Ebitengine adapter polling input, stepping `internal/sim`, and dispatching audio and save events. |
+| `sprites.go` | Procedural 32x32 bitmap sprite and tile generators compiled in memory at startup. |
+| `sound.go` | Deterministic waveform synthesizer that pre-renders stereo PCM sound effects. |
+| `ui.go` | Renders HUD overlays, pixel font text, retro menus, and entity views from read-only simulation state. |
+| `save.go`, `save_desktop.go`, `save_wasm.go` | Platform-specific high-score persistence (atomic user config file on desktop, `localStorage` on WebAssembly). |
 
 ---
 
@@ -45,20 +45,19 @@ The codebase was decomposed by the AI swarm into highly cohesive, specialized mo
 
 ### Prerequisites
 
-To play Swarm Defense, you need to have **Go (1.26.0 or higher)** installed on your machine.
+To play Swarm Defense, you need **Go 1.27 or higher**.
 
 ### Run Locally
 
-1. Clone or download this repository.
-2. Navigate to the project root directory.
-3. Fetch dependencies and run the game directly:
-
 ```bash
-# Tidy modules and fetch Ebitengine
-go mod tidy
-
-# Run the game
+# Run on desktop
 go run .
+
+# Run tests with race detection
+go test -race ./...
+
+# Build for WebAssembly
+GOOS=js GOARCH=wasm go build -o swarm-defense.wasm .
 ```
 
 ---

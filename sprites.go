@@ -6,56 +6,54 @@ import (
 	"math"
 
 	"github.com/hajimehoshi/ebiten/v2"
+
+	"swarm-defense/internal/sim"
 )
 
 // SpriteSystem manages all cached in-memory procedural Ebitengine images.
 type SpriteSystem struct {
-	Tiles       [10]*ebiten.Image
-	Units       map[UnitType][4][8]*ebiten.Image   // [Type][Direction][Frame]
-	Buildings   map[BuildingType]*ebiten.Image
-	Enemies     map[EnemyType][4][8]*ebiten.Image  // [Type][Direction][Frame]
-	Projectiles map[ProjectileType]*ebiten.Image
+	Tiles       [6]*ebiten.Image
+	Units       map[sim.UnitType][4][4]*ebiten.Image // [Type][Direction][Frame]
+	Buildings   map[sim.BuildingType]*ebiten.Image
+	Enemies     map[sim.EnemyType][4][4]*ebiten.Image // [Type][Direction][Frame]
+	Projectiles map[sim.ProjectileType]*ebiten.Image
 }
 
 // NewSpriteSystem compiles and returns the full SpriteSystem struct populated with cacheable frames.
 func NewSpriteSystem() *SpriteSystem {
 	sys := &SpriteSystem{
-		Units:       make(map[UnitType][4][8]*ebiten.Image),
-		Buildings:   make(map[BuildingType]*ebiten.Image),
-		Enemies:     make(map[EnemyType][4][8]*ebiten.Image),
-		Projectiles: make(map[ProjectileType]*ebiten.Image),
+		Units:       make(map[sim.UnitType][4][4]*ebiten.Image),
+		Buildings:   make(map[sim.BuildingType]*ebiten.Image),
+		Enemies:     make(map[sim.EnemyType][4][4]*ebiten.Image),
+		Projectiles: make(map[sim.ProjectileType]*ebiten.Image),
 	}
 
-	// 1. Generate Tiles (Grass, Path, Obstacle, Building base, Enemy base, Player base, etc.)
+	// 1. Generate Tiles (Grass, Path, Obstacle, Building base, Enemy base, Player base)
 	sys.Tiles[0] = makeGrassTile()
 	sys.Tiles[1] = makePathTile()
 	sys.Tiles[2] = makeObstacleTile()
 	sys.Tiles[3] = makeBuildingBaseTile()
 	sys.Tiles[4] = makeEnemyBaseTile()
 	sys.Tiles[5] = makePlayerBaseTile()
-	sys.Tiles[6] = makeWaterTile()
-	sys.Tiles[7] = makeLavaTile()
-	sys.Tiles[8] = makeSandTile()
-	sys.Tiles[9] = makeSnowTile()
 
 	// 2. Generate Buildings
-	buildingTypes := []BuildingType{BldArrow, BldCannon, BldIce, BldGoldMine}
+	buildingTypes := []sim.BuildingType{sim.BldArrow, sim.BldCannon, sim.BldIce, sim.BldGoldMine}
 	for _, bt := range buildingTypes {
 		sys.Buildings[bt] = makeBuildingSprite(bt)
 	}
 
 	// 3. Generate Projectiles
-	projTypes := []ProjectileType{ProjArrow, ProjCannonBall, ProjIceShard, ProjFireBall, ProjMagicBall, ProjHealBeam}
+	projTypes := []sim.ProjectileType{sim.ProjArrow, sim.ProjCannonBall, sim.ProjIceShard, sim.ProjFireBall, sim.ProjMagicBall, sim.ProjHealBeam}
 	for _, pt := range projTypes {
 		sys.Projectiles[pt] = makeProjectileSprite(pt)
 	}
 
 	// 4. Generate Units (Knight, Archer, Mage, Healer)
-	unitTypes := []UnitType{UnitKnight, UnitArcher, UnitMage, UnitHealer}
+	unitTypes := []sim.UnitType{sim.UnitKnight, sim.UnitArcher, sim.UnitMage, sim.UnitHealer}
 	for _, ut := range unitTypes {
-		var dirArr [4][8]*ebiten.Image
+		var dirArr [4][4]*ebiten.Image
 		for d := 0; d < 4; d++ {
-			for f := 0; f < 8; f++ {
+			for f := 0; f < 4; f++ {
 				dirArr[d][f] = makeUnitSprite(ut, d, f)
 			}
 		}
@@ -63,14 +61,14 @@ func NewSpriteSystem() *SpriteSystem {
 	}
 
 	// 5. Generate Enemies (Goblin, Orc, Troll, Bat, FireElem, Assassin, Necro, Skeleton, DragonBoss)
-	enemyTypes := []EnemyType{
-		EnemyGoblin, EnemyOrc, EnemyTroll, EnemyBat, EnemyFireElem,
-		EnemyAssassin, EnemyNecro, EnemySkeleton, EnemyDragonBoss,
+	enemyTypes := []sim.EnemyType{
+		sim.EnemyGoblin, sim.EnemyOrc, sim.EnemyTroll, sim.EnemyBat, sim.EnemyFireElem,
+		sim.EnemyAssassin, sim.EnemyNecro, sim.EnemySkeleton, sim.EnemyDragonBoss,
 	}
 	for _, et := range enemyTypes {
-		var dirArr [4][8]*ebiten.Image
+		var dirArr [4][4]*ebiten.Image
 		for d := 0; d < 4; d++ {
-			for f := 0; f < 8; f++ {
+			for f := 0; f < 4; f++ {
 				dirArr[d][f] = makeEnemySprite(et, d, f)
 			}
 		}
@@ -174,8 +172,7 @@ func makeObstacleTile() *ebiten.Image {
 	return ebiten.NewImageFromImage(img)
 }
 
-func makeBuildingBaseTile() *ebiten.Image {
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+func drawSlateBase(img *image.RGBA) {
 	for y := 0; y < 32; y++ {
 		for x := 0; x < 32; x++ {
 			bx, by := x/8, y/8
@@ -189,6 +186,11 @@ func makeBuildingBaseTile() *ebiten.Image {
 			img.Set(x, y, col)
 		}
 	}
+}
+
+func makeBuildingBaseTile() *ebiten.Image {
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	drawSlateBase(img)
 	return ebiten.NewImageFromImage(img)
 }
 
@@ -268,84 +270,17 @@ func makePlayerBaseTile() *ebiten.Image {
 	return ebiten.NewImageFromImage(img)
 }
 
-func makeWaterTile() *ebiten.Image {
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			noise := float64(x*x*3 + y*y*5)
-			n := int(math.Mod(noise, 10))
-			img.Set(x, y, color.RGBA{uint8(30 + n), uint8(110 + n), uint8(220 + n/2), 255})
-		}
-	}
-	for i := 4; i < 32; i += 8 {
-		drawLine(img, i, i, i+3, i, color.RGBA{130, 210, 255, 255})
-	}
-	return ebiten.NewImageFromImage(img)
-}
-
-func makeLavaTile() *ebiten.Image {
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			noise := float64(x*x*7 + y*y*3)
-			n := int(math.Mod(noise, 15))
-			img.Set(x, y, color.RGBA{uint8(200 + n), uint8(50 + n/2), 10, 255})
-		}
-	}
-	for i := 2; i < 32; i += 10 {
-		drawLine(img, i, 31-i, i+4, 31-(i+4), color.RGBA{255, 210, 40, 255})
-	}
-	return ebiten.NewImageFromImage(img)
-}
-
-func makeSandTile() *ebiten.Image {
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			noise := float64(x*x*11 + y*y*13)
-			n := int(math.Mod(noise, 10)) - 5
-			img.Set(x, y, color.RGBA{uint8(225 + n), uint8(200 + n), uint8(140 + n/2), 255})
-		}
-	}
-	return ebiten.NewImageFromImage(img)
-}
-
-func makeSnowTile() *ebiten.Image {
-	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			noise := float64(x*x*3 + y*y*7)
-			n := int(math.Mod(noise, 10)) - 5
-			img.Set(x, y, color.RGBA{uint8(240 + n), uint8(245 + n), 255, 255})
-		}
-	}
-	return ebiten.NewImageFromImage(img)
-}
-
 // --- BUILDING GENERATORS ---
 
-func makeBuildingSprite(t BuildingType) *ebiten.Image {
+func makeBuildingSprite(t sim.BuildingType) *ebiten.Image {
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
-	// Base is building slate (Tile 3)
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			bx, by := x/8, y/8
-			col := color.RGBA{80, 85, 95, 255}
-			if (bx+by)%2 == 0 {
-				col = color.RGBA{65, 70, 80, 255}
-			}
-			if x%8 == 0 || y%8 == 0 {
-				col = color.RGBA{35, 35, 40, 255}
-			}
-			img.Set(x, y, col)
-		}
-	}
+	drawSlateBase(img)
 
 	// Tower shadow
 	fillEllipse(img, 16, 26, 9, 4, color.RGBA{10, 10, 15, 160})
 
 	switch t {
-	case BldArrow:
+	case sim.BldArrow:
 		// Wooden Tower with Ballista
 		fillRect(img, 11, 8, 3, 18, color.RGBA{110, 70, 35, 255})
 		fillRect(img, 18, 8, 3, 18, color.RGBA{110, 70, 35, 255})
@@ -356,7 +291,7 @@ func makeBuildingSprite(t BuildingType) *ebiten.Image {
 		fillRect(img, 15, 2, 2, 7, color.RGBA{100, 65, 30, 255})
 		drawLine(img, 16, 1, 16, 5, color.RGBA{240, 210, 40, 255})
 
-	case BldCannon:
+	case sim.BldCannon:
 		// Heavy stone fort with dark cannon pointing up-right
 		fillCircle(img, 16, 18, 9, color.RGBA{120, 120, 125, 255})
 		fillCircle(img, 16, 15, 9, color.RGBA{140, 140, 145, 255})
@@ -371,7 +306,7 @@ func makeBuildingSprite(t BuildingType) *ebiten.Image {
 		img.Set(23, 5, color.RGBA{230, 170, 30, 255})
 		img.Set(25, 7, color.RGBA{230, 170, 30, 255})
 
-	case BldIce:
+	case sim.BldIce:
 		// Pale blue crystalline spire
 		fillCircle(img, 16, 20, 9, color.RGBA{40, 100, 150, 255})
 		fillCircle(img, 16, 20, 7, color.RGBA{80, 180, 230, 255})
@@ -391,7 +326,7 @@ func makeBuildingSprite(t BuildingType) *ebiten.Image {
 		img.Set(10, 16, color.RGBA{150, 230, 255, 255})
 		img.Set(22, 15, color.RGBA{150, 230, 255, 255})
 
-	case BldGoldMine:
+	case sim.BldGoldMine:
 		// Wooden shaft with sparkling nuggets
 		fillRect(img, 6, 8, 20, 4, color.RGBA{100, 60, 30, 255})
 		fillRect(img, 6, 12, 4, 15, color.RGBA{100, 60, 30, 255})
@@ -412,11 +347,11 @@ func makeBuildingSprite(t BuildingType) *ebiten.Image {
 
 // --- PROJECTILE GENERATORS ---
 
-func makeProjectileSprite(t ProjectileType) *ebiten.Image {
+func makeProjectileSprite(t sim.ProjectileType) *ebiten.Image {
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
 
 	switch t {
-	case ProjArrow:
+	case sim.ProjArrow:
 		drawLine(img, 8, 16, 24, 16, color.RGBA{120, 80, 40, 255})
 		img.Set(24, 16, color.RGBA{190, 190, 200, 255})
 		img.Set(23, 15, color.RGBA{130, 130, 140, 255})
@@ -426,7 +361,7 @@ func makeProjectileSprite(t ProjectileType) *ebiten.Image {
 		img.Set(9, 14, color.RGBA{220, 220, 220, 255})
 		img.Set(9, 18, color.RGBA{220, 220, 220, 255})
 
-	case ProjCannonBall:
+	case sim.ProjCannonBall:
 		fillCircle(img, 16, 16, 5, color.RGBA{45, 45, 50, 255})
 		fillCircle(img, 15, 15, 3, color.RGBA{70, 70, 75, 255})
 		img.Set(14, 14, color.RGBA{120, 120, 125, 255})
@@ -434,7 +369,7 @@ func makeProjectileSprite(t ProjectileType) *ebiten.Image {
 		img.Set(21, 10, color.RGBA{255, 230, 100, 255})
 		img.Set(22, 9, color.RGBA{255, 100, 30, 255})
 
-	case ProjIceShard:
+	case sim.ProjIceShard:
 		for x := 8; x <= 24; x++ {
 			width := (x - 8) / 3
 			if width < 1 {
@@ -447,7 +382,7 @@ func makeProjectileSprite(t ProjectileType) *ebiten.Image {
 			img.Set(32-x, 16, color.RGBA{200, 250, 255, 255})
 		}
 
-	case ProjFireBall:
+	case sim.ProjFireBall:
 		fillCircle(img, 18, 16, 5, color.RGBA{255, 80, 20, 255})
 		fillCircle(img, 19, 16, 3, color.RGBA{255, 180, 50, 255})
 		img.Set(20, 16, color.RGBA{255, 255, 180, 255})
@@ -456,13 +391,13 @@ func makeProjectileSprite(t ProjectileType) *ebiten.Image {
 		drawLine(img, 15, 18, 10, 19, color.RGBA{230, 50, 10, 255})
 		img.Set(6, 16, color.RGBA{200, 20, 0, 180})
 
-	case ProjMagicBall:
+	case sim.ProjMagicBall:
 		fillCircle(img, 16, 16, 6, color.RGBA{120, 40, 180, 255})
 		fillCircle(img, 16, 16, 4, color.RGBA{180, 80, 240, 255})
 		fillCircle(img, 16, 16, 2, color.RGBA{230, 180, 255, 255})
 		fillCircle(img, 16, 16, 8, color.RGBA{180, 80, 240, 100})
 
-	case ProjHealBeam:
+	case sim.ProjHealBeam:
 		fillRect(img, 15, 10, 2, 12, color.RGBA{50, 230, 100, 255})
 		fillRect(img, 10, 15, 12, 2, color.RGBA{50, 230, 100, 255})
 		fillRect(img, 15, 13, 2, 6, color.RGBA{220, 255, 230, 255})
@@ -479,7 +414,7 @@ func makeProjectileSprite(t ProjectileType) *ebiten.Image {
 
 // --- UNIT AND ENEMY WALKING ANIMATION GENERATORS ---
 
-func makeUnitSprite(ut UnitType, dir int, frame int) *ebiten.Image {
+func makeUnitSprite(ut sim.UnitType, dir int, frame int) *ebiten.Image {
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
 
 	bobY := int(math.Sin(float64(frame)*math.Pi/4.0) * 1.2)
@@ -490,7 +425,7 @@ func makeUnitSprite(ut UnitType, dir int, frame int) *ebiten.Image {
 	fillEllipse(img, 16, 26, 7, 3, color.RGBA{0, 0, 0, 80})
 
 	switch ut {
-	case UnitKnight:
+	case sim.UnitKnight:
 		bootCol := color.RGBA{100, 110, 120, 255}
 		if dir == 2 || dir == 3 {
 			fillRect(img, 14, 22+bobY, 2, 4+legOffset, bootCol)
@@ -549,7 +484,7 @@ func makeUnitSprite(ut UnitType, dir int, frame int) *ebiten.Image {
 			fillRect(img, 9, 14+bobY+legOffset, 3, 6, shieldCol)
 		}
 
-	case UnitArcher:
+	case sim.UnitArcher:
 		tunicCol := color.RGBA{40, 140, 60, 255}
 		hairCol := color.RGBA{240, 210, 80, 255}
 		skinCol := color.RGBA{245, 200, 170, 255}
@@ -604,7 +539,7 @@ func makeUnitSprite(ut UnitType, dir int, frame int) *ebiten.Image {
 			drawLine(img, 16, 16+bobY, 24, 16+bobY, color.RGBA{200, 170, 40, 255})
 		}
 
-	case UnitMage:
+	case sim.UnitMage:
 		robeCol := color.RGBA{110, 50, 150, 255}
 		goldCol := color.RGBA{240, 190, 50, 255}
 		beardCol := color.RGBA{215, 215, 220, 255}
@@ -659,7 +594,7 @@ func makeUnitSprite(ut UnitType, dir int, frame int) *ebiten.Image {
 			fillCircle(img, 22, 8+bobY, 2, gCrystal)
 		}
 
-	case UnitHealer:
+	case sim.UnitHealer:
 		robeCol := color.RGBA{240, 240, 245, 255}
 		goldCol := color.RGBA{240, 180, 30, 255}
 		hairCol := color.RGBA{240, 120, 160, 255}
@@ -704,9 +639,9 @@ func makeUnitSprite(ut UnitType, dir int, frame int) *ebiten.Image {
 	return ebiten.NewImageFromImage(img)
 }
 
-func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
+func makeEnemySprite(et sim.EnemyType, dir int, frame int) *ebiten.Image {
 	var img *image.RGBA
-	if et == EnemyDragonBoss {
+	if et == sim.EnemyDragonBoss {
 		img = image.NewRGBA(image.Rect(0, 0, 64, 64))
 	} else {
 		img = image.NewRGBA(image.Rect(0, 0, 32, 32))
@@ -716,7 +651,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 	swing := math.Sin(float64(frame) * math.Pi / 4.0)
 	legOffset := int(swing * 2.0)
 
-	if et == EnemyDragonBoss {
+	if et == sim.EnemyDragonBoss {
 		// Massive red dragon boss shadow
 		fillEllipse(img, 32, 54, 18, 6, color.RGBA{0, 0, 0, 90})
 
@@ -800,7 +735,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 	fillEllipse(img, 16, 26, 7, 3, color.RGBA{0, 0, 0, 80})
 
 	switch et {
-	case EnemyGoblin:
+	case sim.EnemyGoblin:
 		skinCol := color.RGBA{80, 160, 70, 255}
 		clothCol := color.RGBA{110, 70, 30, 255}
 
@@ -835,7 +770,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 			drawLine(img, 21, 17+bobY, 24, 17+bobY, dagCol)
 		}
 
-	case EnemyOrc:
+	case sim.EnemyOrc:
 		skinCol := color.RGBA{60, 110, 50, 255}
 		armorCol := color.RGBA{160, 40, 40, 255}
 		axeCol := color.RGBA{120, 120, 125, 255}
@@ -866,7 +801,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 			fillRect(img, 21, 8+bobY, 4, 3, axeCol)
 		}
 
-	case EnemyTroll:
+	case sim.EnemyTroll:
 		skinCol := color.RGBA{70, 110, 140, 255}
 		mossCol := color.RGBA{50, 130, 60, 255}
 		malletCol := color.RGBA{110, 110, 115, 255}
@@ -897,7 +832,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 			fillRect(img, 20, 6+bobY, 7, 5, malletCol)
 		}
 
-	case EnemyBat:
+	case sim.EnemyBat:
 		batCol := color.RGBA{45, 35, 55, 255}
 		wingCol := color.RGBA{30, 20, 35, 255}
 		eyeCol := color.RGBA{220, 30, 30, 255}
@@ -918,7 +853,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 			img.Set(18, 11+bobY, eyeCol)
 		}
 
-	case EnemyFireElem:
+	case sim.EnemyFireElem:
 		coreCol := color.RGBA{35, 20, 45, 255}
 		fillEllipse(img, 16, 26, 5, 2, color.RGBA{0, 0, 0, 50})
 
@@ -942,7 +877,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 		fillCircle(img, 16, 13+bobY, 3, coreCol)
 		fillCircle(img, 16, 13+bobY, 1, color.RGBA{255, 100, 35, 255})
 
-	case EnemyAssassin:
+	case sim.EnemyAssassin:
 		cloakCol := color.RGBA{25, 25, 35, 255}
 		eyeCol := color.RGBA{230, 30, 30, 255}
 		dagCol := color.RGBA{180, 185, 195, 255}
@@ -973,7 +908,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 			drawLine(img, 20, 18+bobY, 20, 21+bobY, dagCol)
 		}
 
-	case EnemyNecro:
+	case sim.EnemyNecro:
 		robeCol := color.RGBA{30, 30, 40, 255}
 		skullCol := color.RGBA{240, 240, 225, 255}
 		greenGlow := color.RGBA{50, 220, 100, 255}
@@ -1003,7 +938,7 @@ func makeEnemySprite(et EnemyType, dir int, frame int) *ebiten.Image {
 		drawLine(img, sX, 10+bobY, sX, 24+bobY, staffCol)
 		fillCircle(img, sX, 8+bobY, 2, greenGlow)
 
-	case EnemySkeleton:
+	case sim.EnemySkeleton:
 		boneCol := color.RGBA{235, 230, 210, 255}
 		helmetCol := color.RGBA{120, 120, 125, 255}
 		eyeCol := color.RGBA{220, 30, 30, 255}

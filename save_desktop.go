@@ -1,0 +1,150 @@
+//go:build !js
+
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
+)
+
+const (
+	configDirName = "swarm-defense"
+	scoreFileName = "highscores.json"
+)
+
+// userConfigDir resolves the OS user configuration directory.
+// Overridden in tests to avoid touching real user settings.
+var userConfigDir = os.UserConfigDir
+
+// FileScoreStore persists high scores in the OS user configuration directory.
+type FileScoreStore struct {
+	configDirFn func() (string, error)
+}
+
+// NewDefaultScoreStore returns the platform-native ScoreStore.
+func NewDefaultScoreStore() ScoreStore {
+	return &FileScoreStore{configDirFn: func() (string, error) {
+		return userConfigDir()
+	}}
+}
+
+func (f *FileScoreStore) path() (string, error) {
+	fn := f.configDirFn
+	if fn == nil {
+		fn = userConfigDir
+	}
+	configDir, err := fn()
+	if err != nil {
+		return "", err
+	}
+	if configDir == "" {
+		return "", errors.New("user config directory is empty")
+	}
+	return filepath.Join(configDir, configDirName, scoreFileName), nil
+}
+
+// Load returns the saved high score, or 0 if none exists or an error occurs.
+func (f *FileScoreStore) Load() int {
+	path, err := f.path()
+	if err != nil {
+		log.Printf("warning: could not resolve high score path: %v", err)
+		return 0
+	}
+
+	score, err := loadFromFile(path)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			log.Printf("warning: could not load high score: %v", err)
+		}
+		return 0
+	}
+	return score
+}
+
+// Save persists the high score using an atomic write in the user config directory.
+func (f *FileScoreStore) Save(score int) {
+	path, err := f.path()
+	if err != nil {
+		log.Printf("warning: could not resolve high score path: %v", err)
+		return
+	}
+
+	if err := saveToFile(path, ScoreData{HighScore: score}); err != nil {
+		log.Printf("warning: could not save high score: %v", err)
+	}
+}
+
+func highScorePath() (string, error) {
+	return (&FileScoreStore{}).path()
+}
+
+func LoadHighScore() int {
+	return (&FileScoreStore{}).Load()
+}
+
+func SaveHighScore(score int) {
+	(&FileScoreStore{}).Save(score)
+}
+
+// loadFromFile reads and decodes the ScoreData from a given path.
+func loadFromFile(path string) (int, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer file.Close()
+
+	decoder := json.NewDecoder(file)
+	var data ScoreData
+	if err := decoder.Decode(&data); err != nil {
+		return 0, err
+	}
+	return data.HighScore, nil
+}
+
+// saveToFile writes the ScoreData to the given path using an atomic write
+// with private directory (0700) and file (0600) permissions.
+func saveToFile(path string, data ScoreData) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+
+	bytes, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	tempFile, err := os.CreateTemp(dir, "swarm_defense_score_temp_*.json")
+	if err == nil {
+		tempName := tempFile.Name()
+		defer os.Remove(tempName)
+
+		if err := writeAndSync(tempFile, bytes); err == nil {
+			if err := os.Rename(tempName, path); err == nil {
+				return nil
+			}
+		}
+	}
+
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+	if err != nil {
+		return err
+	}
+	return writeAndSync(file, bytes)
+}
+
+func writeAndSync(file *os.File, data []byte) error {
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	return file.Close()
+}
