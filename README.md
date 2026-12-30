@@ -65,3 +65,9 @@ GOOS=js GOARCH=wasm go build -o swarm-defense.wasm .
 ## 📄 License
 
 This project is open-source and available under the Apache 2.0 License.
+
+---
+
+## Disclaimer
+
+This is not an officially supported Google product.
