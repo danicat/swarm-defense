@@ -1,22 +1,156 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
-func TestSaveAndLoadHighScore(t *testing.T) {
-	// Create a temporary directory for testing
-	tempDir, err := os.MkdirTemp("", "swarm_defense_test_*")
-	if err != nil {
-		t.Fatalf("failed to create temp dir: %v", err)
+func TestHighScorePathUsesUserConfigDir(t *testing.T) {
+	tempConfigDir := t.TempDir()
+	orig := userConfigDir
+	userConfigDir = func() (string, error) {
+		return tempConfigDir, nil
 	}
-	defer os.RemoveAll(tempDir)
+	t.Cleanup(func() {
+		userConfigDir = orig
+	})
 
-	testPath := filepath.Join(tempDir, "highscores.json")
+	got, err := highScorePath()
+	if err != nil {
+		t.Fatalf("highScorePath() unexpected error: %v", err)
+	}
 
-	// Test case 1: File does not exist initially
+	want := filepath.Join(tempConfigDir, "swarm-defense", "highscores.json")
+	if got != want {
+		t.Errorf("highScorePath() = %q, want %q", got, want)
+	}
+}
+
+func TestSaveAndLoadHighScoreIsolated(t *testing.T) {
+	tempConfigDir := t.TempDir()
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+
+	orig := userConfigDir
+	userConfigDir = func() (string, error) {
+		return tempConfigDir, nil
+	}
+	t.Cleanup(func() {
+		userConfigDir = orig
+	})
+
+	// Initially no file exists: should return 0 without creating files.
+	if got := LoadHighScore(); got != 0 {
+		t.Errorf("LoadHighScore() before save = %d, want 0", got)
+	}
+
+	// Save and reload score.
+	const expectedScore = 4250
+	SaveHighScore(expectedScore)
+
+	if got := LoadHighScore(); got != expectedScore {
+		t.Errorf("LoadHighScore() = %d, want %d", got, expectedScore)
+	}
+
+	// Overwrite with higher score.
+	const newHighScore = 9999
+	SaveHighScore(newHighScore)
+
+	if got := LoadHighScore(); got != newHighScore {
+		t.Errorf("LoadHighScore() after overwrite = %d, want %d", got, newHighScore)
+	}
+
+	// Verify private permissions on Unix systems.
+	scoreDir := filepath.Join(tempConfigDir, "swarm-defense")
+	scoreFile := filepath.Join(scoreDir, "highscores.json")
+	if runtime.GOOS != "windows" {
+		dirInfo, err := os.Stat(scoreDir)
+		if err != nil {
+			t.Fatalf("stat score dir: %v", err)
+		}
+		if perm := dirInfo.Mode().Perm(); perm != 0700 {
+			t.Errorf("score dir permissions = %04o, want 0700", perm)
+		}
+
+		fileInfo, err := os.Stat(scoreFile)
+		if err != nil {
+			t.Fatalf("stat score file: %v", err)
+		}
+		if perm := fileInfo.Mode().Perm(); perm != 0600 {
+			t.Errorf("score file permissions = %04o, want 0600", perm)
+		}
+	}
+
+	// Verify nothing was written to the working directory.
+	entries, err := os.ReadDir(workDir)
+	if err != nil {
+		t.Fatalf("read workDir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("expected no files in working directory, found %d", len(entries))
+	}
+}
+
+func TestSaveAndLoadHighScoreFailsCleanlyWithoutFallback(t *testing.T) {
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+
+	orig := userConfigDir
+	userConfigDir = func() (string, error) {
+		return "", errors.New("config dir unavailable")
+	}
+	t.Cleanup(func() {
+		userConfigDir = orig
+	})
+
+	SaveHighScore(1234)
+
+	if got := LoadHighScore(); got != 0 {
+		t.Errorf("LoadHighScore() when config dir unavailable = %d, want 0", got)
+	}
+
+	entries, err := os.ReadDir(workDir)
+	if err != nil {
+		t.Fatalf("read workDir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("expected no fallback files in working directory, found %d", len(entries))
+	}
+}
+
+func TestSaveAndLoadHighScoreEmptyConfigDirFailsCleanly(t *testing.T) {
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+
+	orig := userConfigDir
+	userConfigDir = func() (string, error) {
+		return "", nil
+	}
+	t.Cleanup(func() {
+		userConfigDir = orig
+	})
+
+	SaveHighScore(5678)
+
+	if got := LoadHighScore(); got != 0 {
+		t.Errorf("LoadHighScore() with empty config dir = %d, want 0", got)
+	}
+
+	entries, err := os.ReadDir(workDir)
+	if err != nil {
+		t.Fatalf("read workDir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("expected no fallback files in working directory, found %d", len(entries))
+	}
+}
+
+func TestSaveAndLoadFromFile(t *testing.T) {
+	testPath := filepath.Join(t.TempDir(), "highscores.json")
+
 	score, err := loadFromFile(testPath)
 	if err == nil {
 		t.Errorf("expected error when loading non-existent file, got none")
@@ -25,11 +159,7 @@ func TestSaveAndLoadHighScore(t *testing.T) {
 		t.Errorf("expected score 0, got %d", score)
 	}
 
-	// Test case 2: Save and load score
-	expectedScore := 4250
-	data := ScoreData{HighScore: expectedScore}
-	err = saveToFile(testPath, data)
-	if err != nil {
+	if err := saveToFile(testPath, ScoreData{HighScore: 4250}); err != nil {
 		t.Fatalf("failed to save score: %v", err)
 	}
 
@@ -37,25 +167,7 @@ func TestSaveAndLoadHighScore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to load score: %v", err)
 	}
-
-	if loadedScore != expectedScore {
-		t.Errorf("expected loaded score %d, got %d", expectedScore, loadedScore)
-	}
-
-	// Test case 3: Overwrite with higher score
-	newHighScore := 9999
-	newData := ScoreData{HighScore: newHighScore}
-	err = saveToFile(testPath, newData)
-	if err != nil {
-		t.Fatalf("failed to save new score: %v", err)
-	}
-
-	loadedScore, err = loadFromFile(testPath)
-	if err != nil {
-		t.Fatalf("failed to load new score: %v", err)
-	}
-
-	if loadedScore != newHighScore {
-		t.Errorf("expected loaded new score %d, got %d", newHighScore, loadedScore)
+	if loadedScore != 4250 {
+		t.Errorf("expected loaded score 4250, got %d", loadedScore)
 	}
 }

@@ -1,11 +1,20 @@
 # Binaries
 swarm-defense
 swarm-defense.exe
+swarm_defense
+swarm_defense.exe
 *.exe
 *.exe~
 *.dll
 *.so
 *.dylib
+*.test
+*.out
+
+# Runtime save files
+highscores.json
+swarm_defense_score.json
+swarm_defense_score_temp_*.json
 
 # IDEs
 .idea/
