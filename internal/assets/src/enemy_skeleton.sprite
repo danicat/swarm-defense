@@ -1,0 +1,27 @@
+title "Risen Skeleton"
+type sprite
+size 32x32
+palette noir
+outline #141020
+light -0.5,-0.7
+
+part legs ramp=bone z=0 pivot=16,25
+  capsule 13,22 13,27 r=1.1
+  capsule 19,22 19,27 r=1.1
+
+part ribs ramp=bone z=1 pivot=16,19
+  box 16,19 3.5,3.5 r=0.8
+  box 16,19 3.5,0.8 step=0 ramp=obsidian
+
+part skull ramp=bone z=3 pivot=16,11
+  circle 16,11 r=4.5
+  pixel 14,11 w=2 h=2 step=0 ramp=obsidian
+  pixel 18,11 w=2 h=2 step=0 ramp=obsidian
+
+part sword ramp=steel z=4 pivot=23,19
+  capsule 22,21 26,13 r=1.1
+
+tag walk frames=4 duration=120ms loop=loop
+  pose ribs dy=abs_sin(1.2)
+  pose skull dy=abs_sin(1.2)
+  pose sword rot=sin(15)

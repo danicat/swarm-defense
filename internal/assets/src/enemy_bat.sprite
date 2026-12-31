@@ -1,0 +1,24 @@
+title "Cave Wing Bat"
+type sprite
+size 32x32
+palette bloodmoon
+outline #141020
+light -0.5,-0.7
+
+part wing_l ramp=obsidian z=1 pivot=13,15
+  poly 14,15 3,8 5,19 10,17 r=0.6
+
+part wing_r ramp=obsidian z=1 pivot=19,15
+  poly 18,15 29,8 27,19 22,17 r=0.6
+
+part body ramp=crimson z=3 pivot=16,15 dither=bayer2
+  circle 16,16 r=4.8
+  poly 13,11 11,6 15,11 r=0.4
+  poly 19,11 21,6 17,11 r=0.4
+  pixel 14,15 w=1 h=2 step=3 ramp=gold
+  pixel 18,15 w=1 h=2 step=3 ramp=gold
+
+tag walk frames=4 duration=90ms loop=pingpong
+  pose wing_l rot=-25->25 ease=in_out_cubic
+  pose wing_r rot=25->-25 ease=in_out_cubic
+  pose body dy=sin(2.0)

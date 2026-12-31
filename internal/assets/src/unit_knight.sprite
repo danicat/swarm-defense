@@ -1,0 +1,38 @@
+title "Vanguard Knight"
+type sprite
+size 32x32
+palette snes
+outline #141020
+light -0.5,-0.7
+
+part legs ramp=steel z=0 pivot=16,25
+  box 13,25 2.0,3.5 r=0.6
+  box 19,25 2.0,3.5 r=0.6
+
+part torso ramp=steel z=1 pivot=16,19 dither=bayer2
+  box 16,19 5.5,5.0 r=1.5
+
+part cape ramp=crimson z=-1 pivot=16,18
+  poly 12,15 20,15 22,25 10,25 r=1.0
+
+part head ramp=steel z=3 pivot=16,11
+  circle 16,11 r=4.8
+  box 16,12 3.5,1.0 step=0 ramp=obsidian
+
+part plume ramp=crimson z=4 pivot=16,6
+  capsule 16,6 12,4 r=1.8
+
+part shield ramp=gold z=5 pivot=10,19
+  poly 10,15 13,17 12,23 10,25 8,23 7,17 r=0.6
+  pixel 10,18 w=1 h=3 step=3 ramp=plasma
+
+part sword ramp=steel z=4 pivot=23,18
+  capsule 23,19 25,8 r=1.3
+  box 23,19 2.5,0.9 ramp=gold
+
+tag idle frames=4 duration=150ms loop=pingpong
+  pose torso dy=sin(0.8)
+  pose head dy=sin(0.8)
+  pose plume dy=sin(1.0) rot=sin(6)
+  pose sword dy=sin(1.0) rot=sin(8)
+  pose shield dy=sin(0.6)

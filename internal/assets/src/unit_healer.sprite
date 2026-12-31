@@ -1,0 +1,29 @@
+title "Sanctuary Healer"
+type sprite
+size 32x32
+palette snes
+outline #141020
+light -0.5,-0.7
+
+part robe ramp=bone z=1 pivot=16,21 dither=bayer2
+  poly 16,13 22,27 10,27 r=1.5
+  box 16,21 2.2,5.5 ramp=emerald
+
+part head ramp=flesh z=3 pivot=16,11
+  circle 16,11 r=4.0
+  pixel 14,11 w=1 h=2 step=0 ramp=obsidian
+  pixel 18,11 w=1 h=2 step=0 ramp=obsidian
+
+part halo ramp=gold z=4 pivot=16,5
+  ring 16,6 r=4.2 thick=1.1
+
+part staff ramp=gold z=4 pivot=23,18
+  capsule 23,26 23,10 r=1.1
+  circle 23,9 r=2.6 ramp=emerald
+  pixel 23,8 w=1 h=2 step=3 ramp=bone
+
+tag idle frames=4 duration=160ms loop=pingpong
+  pose robe dy=sin(0.7)
+  pose head dy=sin(0.7)
+  pose halo dy=sin(1.5) squash=sin(0.10)
+  pose staff dy=sin(1.0)

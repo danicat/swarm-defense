@@ -15,6 +15,7 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -25,10 +26,10 @@ import (
 )
 
 const (
-	hudCatalogX   = 160
-	hudCatalogY   = 400
-	hudSlotSize   = 32
-	hudSlotStride = hudSlotSize + 12
+	hudCatalogX   = 156
+	hudCatalogY   = 396
+	hudSlotSize   = 36
+	hudSlotStride = hudSlotSize + 8
 )
 
 var slotKeys = [8]ebiten.Key{
@@ -42,20 +43,27 @@ type Game struct {
 	sounds  *SoundSystem
 	sprites *SpriteSystem
 	store   ScoreStore
+	drawOp  ebiten.DrawImageOptions
 }
 
-func NewGame() *Game {
+// NewGame initializes the simulation, pre-renders audio buffers, and pre-slices
+// all embedded sprite sheets once at startup.
+func NewGame() (*Game, error) {
+	sprites, err := NewSpriteSystem()
+	if err != nil {
+		return nil, fmt.Errorf("init sprites: %w", err)
+	}
 	store := NewDefaultScoreStore()
 	ctx := audio.CurrentContext()
 	if ctx == nil {
-		ctx = audio.NewContext(44100)
+		ctx = audio.NewContext(audioSampleRate)
 	}
 	return &Game{
 		sim:     sim.New(time.Now().UnixNano(), store.Load()),
 		sounds:  NewSoundSystem(ctx),
-		sprites: NewSpriteSystem(),
+		sprites: sprites,
 		store:   store,
-	}
+	}, nil
 }
 
 func (g *Game) Update() error {
@@ -64,14 +72,31 @@ func (g *Game) Update() error {
 		ebiten.SetFullscreen(!ebiten.IsFullscreen())
 	}
 
+	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
+		g.sounds.ToggleMute()
+	}
+
+	g.sounds.Step()
+
 	in := g.pollInput()
+	if in.Confirm || in.ClickPlayfield || in.ClickHUD || in.StartWave || in.SelectSlot >= 0 {
+		g.sounds.StartBGM()
+	}
+
 	events := g.sim.Step(in)
 	g.dispatchEvents(events)
+
+	// Run an extra simulation tick when 2x speed is active during gameplay.
+	if g.sim.GameSpeed == 2 && (g.sim.State == sim.StateBuild || g.sim.State == sim.StateAttack) {
+		extraEvents := g.sim.Step(sim.EmptyInput())
+		g.dispatchEvents(extraEvents)
+	}
+
 	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	DrawUI(screen, g.sim, g.sprites)
+	DrawUI(screen, g.sim, g.sprites, g.sounds, &g.drawOp)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -86,6 +111,8 @@ func (g *Game) pollInput() sim.Input {
 		SelectSlot:  -1,
 		Confirm:     inpututil.IsKeyJustPressed(ebiten.KeyEnter),
 		StartWave:   inpututil.IsKeyJustPressed(ebiten.KeySpace),
+		Cancel:      inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
+		ToggleSpeed: inpututil.IsKeyJustPressed(ebiten.KeyF) || inpututil.IsKeyJustPressed(ebiten.KeyTab),
 	}
 
 	for i, k := range slotKeys {
@@ -96,7 +123,9 @@ func (g *Game) pollInput() sim.Input {
 	}
 
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		if my >= sim.PlayfieldHeight {
+		if g.sim.State == sim.StateIntro || g.sim.State == sim.StateTitle || g.sim.State == sim.StateWin || g.sim.State == sim.StateOver {
+			in.Confirm = true
+		} else if my >= sim.PlayfieldHeight {
 			if slot := hitTestCatalog(mx, my); slot >= 0 {
 				in.SelectSlot = slot
 				in.ClickHUD = true
@@ -110,7 +139,7 @@ func (g *Game) pollInput() sim.Input {
 }
 
 func hitTestCatalog(mx, my int) int {
-	if my < hudCatalogY || my > hudCatalogY+hudSlotSize {
+	if my < hudCatalogY || my > hudCatalogY+hudSlotSize+16 {
 		return -1
 	}
 	for i := 0; i < len(sim.Catalog); i++ {
@@ -127,12 +156,28 @@ func (g *Game) dispatchEvents(events []sim.EventKind) {
 		switch ev {
 		case sim.EventArrowShoot:
 			g.sounds.Play(SoundArrowShoot)
+		case sim.EventCannonShoot:
+			g.sounds.Play(SoundCannonShoot)
+		case sim.EventIceShoot:
+			g.sounds.Play(SoundIceShoot)
+		case sim.EventMageShoot:
+			g.sounds.Play(SoundMageShoot)
+		case sim.EventHeal:
+			g.sounds.Play(SoundHeal)
 		case sim.EventExplosion:
 			g.sounds.Play(SoundExplosion)
 		case sim.EventIceFreeze:
 			g.sounds.Play(SoundIceFreeze)
 		case sim.EventGoldMineClick:
 			g.sounds.Play(SoundGoldMineClick)
+		case sim.EventBuildPlace:
+			g.sounds.Play(SoundBuildPlace)
+		case sim.EventSelectSlot:
+			g.sounds.Play(SoundSelectSlot)
+		case sim.EventInvalidPlace:
+			g.sounds.Play(SoundInvalidPlace)
+		case sim.EventWaveStart:
+			g.sounds.Play(SoundWaveStart)
 		case sim.EventUnitHurt:
 			g.sounds.Play(SoundUnitHurt)
 		case sim.EventEnemyDeath:

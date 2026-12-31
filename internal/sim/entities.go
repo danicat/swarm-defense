@@ -31,19 +31,23 @@ type Unit struct {
 	AnimFrame      int
 	AnimTick       int
 	Direction      int // 0: Down, 1: Up, 2: Left, 3: Right
+	HitFlashTicks  int
+	RecoilTicks    int
 	Target         *Enemy
 }
 
 type Building struct {
-	Type         BuildingType
-	GridX, GridY int
-	X, Y         float64
-	Health       float64
-	MaxHealth    float64
-	Range        float64
-	Damage       float64
-	ShootTimer   int
-	MineTimer    int
+	Type          BuildingType
+	GridX, GridY  int
+	X, Y          float64
+	Health        float64
+	MaxHealth     float64
+	Range         float64
+	Damage        float64
+	ShootTimer    int
+	MineTimer     int
+	HitFlashTicks int
+	RecoilTicks   int
 }
 
 type Enemy struct {
@@ -60,6 +64,7 @@ type Enemy struct {
 	AnimTick       int
 	Direction      int // 0: Down, 1: Up, 2: Left, 3: Right
 	SlowDuration   int
+	HitFlashTicks  int
 	NecroTimer     int
 	FireTrailTimer int
 	IsStealth      bool
@@ -80,6 +85,16 @@ type Projectile struct {
 type Particle struct {
 	X, Y    float64
 	VX, VY  float64
+	Life    int
+	MaxLife int
+	Size    float32
+	Color   uint32
+}
+
+type FloatingText struct {
+	X, Y    float64
+	VY      float64
+	Text    string
 	Life    int
 	MaxLife int
 	Color   uint32
@@ -149,13 +164,14 @@ func NewProjectile(t ProjectileType, x, y, tx, ty float64, target *Enemy, target
 
 func NewParticle(rng *rand.Rand, x, y float64, rgba uint32) *Particle {
 	angle := rng.Float64() * 2 * math.Pi
-	speed := rng.Float64()*2 + 1
+	speed := rng.Float64()*2.2 + 0.8
 	return &Particle{
 		X:       x,
 		Y:       y,
 		VX:      math.Cos(angle) * speed,
 		VY:      math.Sin(angle) * speed,
-		MaxLife: 20 + rng.Intn(20),
+		MaxLife: 18 + rng.Intn(18),
+		Size:    2 + float32(rng.Intn(2)),
 		Color:   rgba,
 	}
 }
@@ -164,8 +180,11 @@ func Distance(x1, y1, x2, y2 float64) float64 {
 	return math.Hypot(x1-x2, y1-y2)
 }
 
-// FindPath computes the shortest walkable grid path from (startX, startY) to
-// (endX, endY) using stack-allocated BFS. Returns nil if no path exists.
+// FindPath computes the lowest-cost walkable grid path from (startX, startY) to
+// (endX, endY) using stack-allocated Dijkstra. Road tiles (TilePath, TileEnemyBase,
+// TilePlayerBase) cost 1 while open grass (TileEmpty) costs 20 so ground enemies
+// naturally follow the carved road while still falling back to detours on open grids.
+// Returns nil if no path exists.
 func FindPath(grid *[GridWidth][GridHeight]TileType, startX, startY, endX, endY int) [][2]int {
 	if startX < 0 || startX >= GridWidth || startY < 0 || startY >= GridHeight ||
 		endX < 0 || endX >= GridWidth || endY < 0 || endY >= GridHeight {
@@ -177,36 +196,57 @@ func FindPath(grid *[GridWidth][GridHeight]TileType, startX, startY, endX, endY 
 
 	dirs := [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
 
+	const inf = 1 << 20
+	var dist [GridWidth][GridHeight]int
 	var visited [GridWidth][GridHeight]bool
 	var parent [GridWidth][GridHeight][2]int
-	var queue [GridWidth * GridHeight][2]int
 
-	head, tail := 0, 0
-	queue[tail] = [2]int{startX, startY}
-	tail++
-	visited[startX][startY] = true
+	for x := 0; x < GridWidth; x++ {
+		for y := 0; y < GridHeight; y++ {
+			dist[x][y] = inf
+		}
+	}
+	dist[startX][startY] = 0
 
 	found := false
-	for head < tail {
-		curr := queue[head]
-		head++
-
-		if curr[0] == endX && curr[1] == endY {
+	for step := 0; step < GridWidth*GridHeight; step++ {
+		bestX, bestY, bestD := -1, -1, inf
+		for x := 0; x < GridWidth; x++ {
+			for y := 0; y < GridHeight; y++ {
+				if !visited[x][y] && dist[x][y] < bestD {
+					bestD = dist[x][y]
+					bestX, bestY = x, y
+				}
+			}
+		}
+		if bestX < 0 {
+			break
+		}
+		visited[bestX][bestY] = true
+		if bestX == endX && bestY == endY {
 			found = true
 			break
 		}
 
 		for _, d := range dirs {
-			nx, ny := curr[0]+d[0], curr[1]+d[1]
+			nx, ny := bestX+d[0], bestY+d[1]
 			if nx < 0 || nx >= GridWidth || ny < 0 || ny >= GridHeight || visited[nx][ny] {
 				continue
 			}
 			val := grid[nx][ny]
-			if val == TileEmpty || val == TilePath || val == TileEnemyBase || val == TilePlayerBase {
-				visited[nx][ny] = true
-				parent[nx][ny] = curr
-				queue[tail] = [2]int{nx, ny}
-				tail++
+			cost := 0
+			switch val {
+			case TilePath, TileEnemyBase, TilePlayerBase:
+				cost = 1
+			case TileEmpty:
+				cost = 20
+			default:
+				continue
+			}
+			nd := bestD + cost
+			if nd < dist[nx][ny] {
+				dist[nx][ny] = nd
+				parent[nx][ny] = [2]int{bestX, bestY}
 			}
 		}
 	}

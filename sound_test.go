@@ -16,12 +16,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"math"
 	"testing"
 )
 
 func TestEnvelope(t *testing.T) {
-	// Duration: 1.0s, Attack: 0.1s, Decay: 0.2s, Sustain: 0.5, Release: 0.2s
 	if e := getEnvelope(0.0, 1.0, 0.1, 0.2, 0.5, 0.2); e != 0.0 {
 		t.Errorf("Expected 0.0 at t=0, got %f", e)
 	}
@@ -95,4 +95,40 @@ func TestGenerateSequence(t *testing.T) {
 	if len(seqPcm) != expectedLen {
 		t.Errorf("Expected sequence PCM length of %d, got %d", expectedLen, len(seqPcm))
 	}
+}
+
+func TestAllSFXAndBGMAlignedAndNoClipping(t *testing.T) {
+	sys := NewSoundSystem(nil)
+
+	checkPCM := func(label string, pcm []byte) {
+		t.Helper()
+		if len(pcm) == 0 {
+			t.Fatalf("%s PCM buffer is empty", label)
+		}
+		if len(pcm)%4 != 0 {
+			t.Errorf("%s PCM length %d is not 4-byte stereo aligned", label, len(pcm))
+		}
+		var maxAbs int32
+		for i := 0; i+1 < len(pcm); i += 2 {
+			sample := int16(binary.LittleEndian.Uint16(pcm[i : i+2]))
+			v := int32(sample)
+			if v < 0 {
+				v = -v
+			}
+			if v > maxAbs {
+				maxAbs = v
+			}
+		}
+		if maxAbs == 0 {
+			t.Errorf("%s PCM is completely silent", label)
+		}
+		if maxAbs >= 32767 {
+			t.Errorf("%s PCM clipped (peak=%d)", label, maxAbs)
+		}
+	}
+
+	for id := SoundID(0); id < soundCount; id++ {
+		checkPCM("SFX", sys.clips[id])
+	}
+	checkPCM("BGM", sys.bgmPCM)
 }

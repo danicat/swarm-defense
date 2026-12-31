@@ -1,0 +1,29 @@
+title "Goblin Raider"
+type sprite
+size 32x32
+palette forest
+outline #141020
+light -0.5,-0.7
+
+part legs ramp=slime z=0 pivot=16,25
+  box 13,25 1.8,3.0 r=0.5
+  box 19,25 1.8,3.0 r=0.5
+
+part body ramp=leather z=1 pivot=16,20
+  box 16,20 4.5,4.2 r=1.2
+
+part head ramp=slime z=3 pivot=16,13 dither=bayer2
+  circle 16,13 r=4.8
+  poly 11,12 6,9 11,15 r=0.5
+  poly 21,12 26,9 21,15 r=0.5
+  pixel 14,13 w=2 h=2 step=3 ramp=crimson
+  pixel 18,13 w=2 h=2 step=3 ramp=crimson
+
+part dagger ramp=steel z=4 pivot=22,19
+  capsule 21,20 26,15 r=1.2
+
+tag walk frames=4 duration=110ms loop=loop
+  pose body dy=abs_sin(1.5) squash=sin(0.08)
+  pose head dy=abs_sin(1.5)
+  pose legs dx=sin(1.5)
+  pose dagger rot=sin(18)

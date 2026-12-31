@@ -1,0 +1,12 @@
+title "Ice Shard"
+type sprite
+size 16x16
+palette ocean
+outline #141020
+light -0.5,-0.7
+
+part shard ramp=water z=1
+  poly 14,8 8,4 2,8 8,12 r=0.4
+  pixel 8,7 w=2 h=2 step=3 ramp=plasma
+
+tag fly frames=1 duration=100ms loop=loop

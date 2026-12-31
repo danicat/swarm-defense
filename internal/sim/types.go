@@ -117,6 +117,14 @@ const (
 	EventWin
 	EventGameOver
 	EventNewHighScore
+	EventBuildPlace
+	EventSelectSlot
+	EventInvalidPlace
+	EventWaveStart
+	EventCannonShoot
+	EventIceShoot
+	EventMageShoot
+	EventHeal
 )
 
 type CatalogItem struct {
@@ -204,10 +212,12 @@ type Input struct {
 	CursorGridX    int
 	CursorGridY    int
 	ClickPlayfield bool
+	Cancel         bool // Right-click or Escape to deselect
 	SelectSlot     int  // -1 for no change, 0..7 to select a catalog slot
 	ClickHUD       bool // true when SelectSlot came from a HUD click
 	Confirm        bool // Enter
 	StartWave      bool // Space
+	ToggleSpeed    bool // F or Tab to toggle 1x/2x speed
 }
 
 // EmptyInput returns a neutral Input with no actions pressed.

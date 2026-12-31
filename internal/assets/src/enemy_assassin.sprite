@@ -1,0 +1,23 @@
+title "Shadow Assassin"
+type sprite
+size 32x32
+palette noir
+outline #141020
+light -0.5,-0.7
+
+part cloak ramp=obsidian z=1 pivot=16,20 dither=bayer2
+  poly 16,10 23,26 9,26 r=1.2
+
+part head ramp=obsidian z=3 pivot=16,11
+  circle 16,11 r=4.4
+  pixel 14,11 w=2 h=1 step=3 ramp=plasma
+  pixel 18,11 w=2 h=1 step=3 ramp=plasma
+
+part blades ramp=plasma z=4 pivot=16,19
+  capsule 8,21 13,17 r=1.0
+  capsule 24,21 19,17 r=1.0
+
+tag walk frames=4 duration=95ms loop=loop
+  pose cloak dy=abs_sin(1.2)
+  pose head dy=abs_sin(1.2)
+  pose blades dx=sin(1.5)

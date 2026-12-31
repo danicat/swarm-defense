@@ -1,0 +1,27 @@
+title "Moss Troll Juggernaut"
+type sprite
+size 32x32
+palette forest
+outline #141020
+light -0.5,-0.7
+
+part legs ramp=slime z=0 pivot=16,26
+  box 11,26 3.0,3.5 r=0.8
+  box 21,26 3.0,3.5 r=0.8
+
+part torso ramp=slime z=1 pivot=16,18 dither=bayer2
+  circle 16,17 r=8.5
+  box 16,21 8.5,4.5 r=2.0 op=smin k=2.0
+
+part head ramp=slime z=3 pivot=16,10
+  circle 16,10 r=4.8
+  pixel 14,10 w=2 h=2 step=3 ramp=gold
+  pixel 18,10 w=2 h=2 step=3 ramp=gold
+
+part club ramp=wood z=4 pivot=25,18
+  capsule 24,23 27,8 r=2.6
+
+tag walk frames=4 duration=180ms loop=loop
+  pose torso dy=abs_sin(1.0) squash=sin(0.08)
+  pose head dy=abs_sin(1.0)
+  pose club rot=sin(12)

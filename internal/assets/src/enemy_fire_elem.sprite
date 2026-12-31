@@ -1,0 +1,25 @@
+title "Magma Fire Elemental"
+type sprite
+size 32x32
+palette ember
+outline #141020
+light -0.5,-0.7
+
+part flame ramp=crimson z=1 pivot=16,19 dither=bayer2
+  circle 16,19 r=7.5
+  poly 16,4 23,18 9,18 r=2.0 op=smin k=2.0
+
+part core ramp=gold z=3 pivot=16,17
+  circle 16,18 r=4.5
+  pixel 14,16 w=2 h=2 step=3 ramp=bone
+  pixel 18,16 w=2 h=2 step=3 ramp=bone
+
+part embers ramp=gold z=4 pivot=16,14
+  circle 8,12 r=1.5
+  circle 24,14 r=1.5
+  circle 16,6 r=1.4
+
+tag walk frames=4 duration=100ms loop=loop
+  pose flame squash=sin(0.14) dy=sin(1.2)
+  pose core dy=sin(1.2) squash=sin(0.12)
+  pose embers dy=cos(2.0)

@@ -1,0 +1,51 @@
+{
+  "frames": [
+    {
+      "filename": "Building Foundation #0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "sourceSize": {
+        "w": 32,
+        "h": 32
+      },
+      "duration": 200
+    }
+  ],
+  "meta": {
+    "app": "https://skills.danicat.dev/sprite-design",
+    "version": "1.0",
+    "image": "tile_foundation.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 32,
+      "h": 32
+    },
+    "frameWidth": 32,
+    "frameHeight": 32,
+    "cols": 1,
+    "rows": 1,
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "tile",
+        "fromFrame": 0,
+        "toFrame": 0,
+        "frames": 1,
+        "durationMs": 200,
+        "loop": "loop"
+      }
+    ]
+  }
+}

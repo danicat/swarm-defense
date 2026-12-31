@@ -1,0 +1,32 @@
+title "Grass Tile B"
+type tileset
+size 32x32
+palette forest
+outline none
+light -0.5,-0.7
+
+ramp meadow #1F4E2E #2E6F3B #44944A #6BBF59
+ramp clover #2E6F3B #44944A #78CF63 #B8F28A
+ramp flower #A86614 #E8AD28 #FFF294 #FFFFFF
+
+part base ramp=meadow z=0 dither=bayer2
+  box 16,16 16,16 step=1
+
+part texture ramp=meadow z=1
+  circle 23,8 r=4.5 step=0
+  circle 9,21 r=4.5 step=0
+  circle 14,11 r=4.0 step=2
+
+part tufts ramp=clover z=2
+  pixel 9,9 w=1 h=2 step=2
+  pixel 10,8 w=1 h=3 step=3
+  pixel 22,19 w=1 h=2 step=2
+  pixel 23,18 w=1 h=3 step=3
+  pixel 17,27 w=1 h=2 step=2
+
+part blossoms ramp=flower z=3
+  pixel 10,7 w=1 h=1 step=2
+  pixel 23,17 w=1 h=1 step=3
+  pixel 6,23 w=1 h=1 step=2
+
+tag tile frames=1 duration=200ms loop=loop

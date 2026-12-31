@@ -1,0 +1,32 @@
+title "Arcane Mage"
+type sprite
+size 32x32
+palette arcane
+outline #141020
+light -0.5,-0.7
+
+part robe ramp=plasma z=1 pivot=16,21 dither=bayer2
+  poly 16,13 23,27 9,27 r=1.5
+  box 16,22 2.0,5.0 ramp=gold
+
+part head ramp=flesh z=3 pivot=16,12
+  circle 16,12 r=3.8
+  pixel 14,12 w=1 h=2 step=0 ramp=obsidian
+  pixel 18,12 w=1 h=2 step=0 ramp=obsidian
+
+part hat ramp=plasma z=4 pivot=16,8
+  box 16,10 7.0,1.4 r=0.6
+  poly 16,2 21,10 11,10 r=0.6
+
+part staff ramp=wood z=4 pivot=23,18
+  capsule 23,26 23,10 r=1.1
+
+part orb ramp=gold z=5 pivot=23,8
+  circle 23,8 r=2.8
+  pixel 22,7 w=1 h=1 step=3 ramp=bone
+
+tag idle frames=4 duration=140ms loop=pingpong
+  pose robe dy=sin(0.8)
+  pose head dy=sin(0.8)
+  pose hat dy=sin(0.8)
+  pose orb dy=sin(1.8) squash=sin(0.14)

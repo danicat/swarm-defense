@@ -1,0 +1,31 @@
+title "Forest Boulder Obstacle"
+type tileset
+size 32x32
+palette forest
+outline none
+light -0.5,-0.7
+
+ramp meadow #1F4E2E #2E6F3B #44944A #6BBF59
+ramp rock   #2C303D #50586B #7B8599 #B2BCD1
+ramp moss   #133E2B #227544 #44B861 #9BF09E
+
+part ground ramp=meadow z=0
+  box 16,16 16,16 step=1
+
+part shadow ramp=obsidian z=1
+  box 17,25 11,4 r=3.5 step=0
+
+part boulder ramp=rock z=2 dither=bayer2
+  circle 14,17 r=9.0
+  circle 21,19 r=7.0 op=smin k=2.0
+  box 16,22 10.5,4.5 r=2.0 op=smin k=1.5
+
+part moss_cap ramp=moss z=3
+  circle 12,11 r=4.0
+  circle 17,12 r=3.0 op=smin k=1.5
+
+part glint ramp=rock z=4
+  pixel 11,14 w=2 h=1 step=3
+  pixel 21,15 w=1 h=1 step=3
+
+tag tile frames=1 duration=200ms loop=loop

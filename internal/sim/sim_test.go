@@ -24,26 +24,50 @@ func TestGenerateWaveAndStartWave(t *testing.T) {
 	s.Wave = 3
 
 	wave3 := s.GenerateWave(3)
-	if len(wave3) != 15 {
-		t.Fatalf("GenerateWave(3) len = %d, want 15", len(wave3))
+	if len(wave3) == 0 {
+		t.Fatalf("GenerateWave(3) returned empty wave")
 	}
-	for i, e := range wave3 {
-		if e != EnemyGoblin {
-			t.Fatalf("GenerateWave(3)[%d] = %v, want EnemyGoblin", i, e)
+	seenTypes := map[EnemyType]bool{}
+	for w := 1; w <= MaxWaves; w++ {
+		for _, e := range s.GenerateWave(w) {
+			seenTypes[e] = true
+		}
+	}
+	for _, want := range []EnemyType{
+		EnemyGoblin, EnemyOrc, EnemyTroll, EnemyBat,
+		EnemyFireElem, EnemyAssassin, EnemyNecro, EnemyDragonBoss,
+	} {
+		if !seenTypes[want] {
+			t.Errorf("waves 1..%d missing enemy archetype %v", MaxWaves, want)
 		}
 	}
 
 	wave10 := s.GenerateWave(10)
-	if len(wave10) != 1 || wave10[0] != EnemyDragonBoss {
-		t.Fatalf("GenerateWave(10) = %v, want [EnemyDragonBoss]", wave10)
+	if len(wave10) == 0 || wave10[len(wave10)-1] != EnemyDragonBoss {
+		t.Fatalf("GenerateWave(10) = %v, want final enemy EnemyDragonBoss", wave10)
 	}
 
 	s.StartWave()
 	if s.State != StateAttack {
 		t.Errorf("StartWave() state = %v, want StateAttack", s.State)
 	}
-	if len(s.SpawnQueue) != 15 || s.WaveTotalCount != 15 {
-		t.Errorf("StartWave() spawnQueue=%d waveTotal=%d, want 15/15", len(s.SpawnQueue), s.WaveTotalCount)
+	if len(s.SpawnQueue) != len(wave3) || s.WaveTotalCount != len(wave3) {
+		t.Errorf("StartWave() spawnQueue=%d waveTotal=%d, want %d/%d",
+			len(s.SpawnQueue), s.WaveTotalCount, len(wave3), len(wave3))
+	}
+}
+
+func TestFindPathFollowsRoad(t *testing.T) {
+	s := New(1, 0)
+	path := FindPath(&s.Grid, SpawnGridX, SpawnGridY, BaseGridX, BaseGridY)
+	if len(path) == 0 {
+		t.Fatalf("FindPath() on default map returned empty path")
+	}
+	for i, step := range path {
+		tile := s.Grid[step[0]][step[1]]
+		if tile != TilePath && tile != TilePlayerBase && tile != TileEnemyBase {
+			t.Errorf("path[%d] = %v is tile %v, want road/base tile", i, step, tile)
+		}
 	}
 }
 

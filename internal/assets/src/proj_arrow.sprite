@@ -1,0 +1,17 @@
+title "Arrow Bolt"
+type sprite
+size 16x16
+palette snes
+outline #141020
+light -0.5,-0.7
+
+part shaft ramp=wood z=1
+  capsule 3,8 12,8 r=1.1
+
+part tip ramp=steel z=2
+  poly 14,8 10,5 10,11 r=0.3
+
+part fletch ramp=bone z=2
+  poly 2,8 5,5 6,8 5,11 r=0.3
+
+tag fly frames=1 duration=100ms loop=loop

@@ -1,0 +1,28 @@
+title "Enemy Rift Portal"
+type tileset
+size 32x32
+palette bloodmoon
+outline none
+light -0.5,-0.7
+
+ramp dirt   #473222 #6B4D35 #8C6849 #B58D67
+ramp rift   #4A1228 #991D48 #E6396A #FF9EBB
+
+part ground ramp=dirt z=0
+  box 16,16 16,16 step=0
+
+part portal_glow ramp=rift z=1 pivot=16,17
+  circle 16,17 r=9.5
+  circle 16,17 r=5.0 step=3
+
+part arch ramp=obsidian z=3
+  ring 16,17 r=11.0 thick=3.5
+  box 6,25 3.5,5.0 r=1.0
+  box 26,25 3.5,5.0 r=1.0
+
+part horns ramp=bone z=4
+  capsule 8,8 4,3 r=1.6
+  capsule 24,8 28,3 r=1.6
+
+tag idle frames=4 duration=140ms loop=pingpong
+  pose portal_glow squash=sin(0.12)

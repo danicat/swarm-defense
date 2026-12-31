@@ -1,0 +1,41 @@
+title "Crimson Wyrm Boss"
+type sprite
+size 64x64
+palette ember
+outline #141020
+light -0.5,-0.7
+
+part wing_l ramp=crimson z=0 pivot=24,30 dither=bayer2
+  poly 26,30 4,14 8,36 18,34 r=1.5
+
+part wing_r ramp=crimson z=0 pivot=40,30 dither=bayer2
+  poly 38,30 60,14 56,36 46,34 r=1.5
+
+part tail ramp=crimson z=1 pivot=32,46
+  capsule 32,46 46,56 r=4.0
+  poly 46,56 54,54 50,60 r=0.8 ramp=gold
+
+part body ramp=crimson z=2 pivot=32,36 dither=bayer2
+  circle 32,36 r=14.0
+  circle 32,38 r=8.5 ramp=gold
+
+part head ramp=crimson z=4 pivot=32,20 dither=bayer2
+  circle 32,20 r=9.5
+  box 32,26 6.5,4.0 r=1.5
+  pixel 28,19 w=3 h=3 step=3 ramp=gold
+  pixel 34,19 w=3 h=3 step=3 ramp=gold
+
+part horns ramp=gold z=5 pivot=32,14
+  capsule 25,13 18,5 r=2.2
+  capsule 39,13 46,5 r=2.2
+
+part fire_glow ramp=gold z=6 pivot=32,29
+  circle 32,29 r=3.2 step=3
+
+tag walk frames=4 duration=140ms loop=pingpong
+  pose wing_l rot=-18->18 ease=in_out_cubic
+  pose wing_r rot=18->-18 ease=in_out_cubic
+  pose body dy=sin(2.0)
+  pose head dy=sin(2.5)
+  pose horns dy=sin(2.5)
+  pose fire_glow squash=sin(0.20) dy=sin(2.5)

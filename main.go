@@ -23,9 +23,12 @@ import (
 func main() {
 	ebiten.SetWindowSize(1280, 960)
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	ebiten.SetWindowTitle("16-Bit Swarm Defense Survival")
+	ebiten.SetWindowTitle("Swarm Defense — Danicat Arcade")
 
-	game := NewGame()
+	game, err := NewGame()
+	if err != nil {
+		log.Fatalf("boot swarm defense: %v", err)
+	}
 	if err := ebiten.RunGame(game); err != nil {
 		log.Fatal(err)
 	}

@@ -1,0 +1,14 @@
+title "Fireball"
+type sprite
+size 16x16
+palette ember
+outline #141020
+light -0.5,-0.7
+
+part outer ramp=crimson z=1
+  circle 8,8 r=5.0
+
+part core ramp=gold z=2
+  circle 8,8 r=2.8 step=3
+
+tag fly frames=1 duration=100ms loop=loop

@@ -1,0 +1,32 @@
+title "Woodland Archer"
+type sprite
+size 32x32
+palette forest
+outline #141020
+light -0.5,-0.7
+
+part legs ramp=leather z=0 pivot=16,25
+  box 13,25 1.8,3.5 r=0.6
+  box 19,25 1.8,3.5 r=0.6
+
+part cloak ramp=emerald z=1 pivot=16,19 dither=bayer2
+  poly 16,13 22,24 10,24 r=1.2
+
+part head ramp=flesh z=3 pivot=16,11
+  circle 16,11 r=4.2
+
+part hood ramp=emerald z=4 pivot=16,9
+  poly 16,4 22,11 10,11 r=1.0
+  pixel 14,11 w=1 h=2 step=0 ramp=obsidian
+  pixel 18,11 w=1 h=2 step=0 ramp=obsidian
+
+part bow ramp=wood z=5 pivot=22,17
+  ring 19,17 r=6.0 thick=1.3
+  box 16,17 4.0,8.0 op=sub
+  line 22,11 22,23 thick=0.8 ramp=bone
+
+tag idle frames=4 duration=150ms loop=pingpong
+  pose cloak dy=sin(0.8)
+  pose head dy=sin(0.8)
+  pose hood dy=sin(0.8)
+  pose bow dy=sin(1.0) dx=sin(0.5)

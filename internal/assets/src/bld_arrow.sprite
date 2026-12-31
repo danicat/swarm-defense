@@ -1,0 +1,26 @@
+title "Arrow Watchtower"
+type sprite
+size 32x32
+palette snes
+outline #141020
+light -0.5,-0.7
+
+part base ramp=steel z=0 pivot=16,26 dither=bayer2
+  box 16,23 8.5,6.0 r=1.5
+  box 16,15 6.5,6.0 r=1.0
+
+part deck ramp=wood z=2 pivot=16,11
+  box 16,11 9.5,3.5 r=1.0
+  box 9,8 2.0,2.5 r=0.5
+  box 16,8 2.0,2.5 r=0.5
+  box 23,8 2.0,2.5 r=0.5
+
+part roof ramp=plasma z=3 pivot=16,6
+  poly 16,3 24,9 8,9 r=0.6
+
+part flag ramp=gold z=4 pivot=16,3
+  line 16,1 16,5 thick=1.0 ramp=wood
+  poly 16,1 22,2.5 16,4.5 r=0.3
+
+tag idle frames=4 duration=160ms loop=pingpong
+  pose flag dx=sin(0.8) rot=sin(6)

@@ -1,0 +1,15 @@
+title "Heal Orb"
+type sprite
+size 16x16
+palette forest
+outline #141020
+light -0.5,-0.7
+
+part outer ramp=emerald z=1
+  circle 8,8 r=4.5
+
+part cross ramp=gold z=2
+  box 8,8 3.0,1.0 step=3
+  box 8,8 1.0,3.0 step=3
+
+tag fly frames=1 duration=100ms loop=loop

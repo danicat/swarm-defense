@@ -23,19 +23,30 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	"swarm-defense/internal/assets"
 	"swarm-defense/internal/sim"
 )
 
 var (
-	colorBg        = color.RGBA{0x10, 0x10, 0x18, 0xff}
-	colorText      = color.RGBA{0xe0, 0xe0, 0xe0, 0xff}
-	colorHighlight = color.RGBA{0x00, 0xff, 0xff, 0xff}
-	colorRed       = color.RGBA{0xff, 0x40, 0x40, 0xff}
-	colorGreen     = color.RGBA{0x40, 0xff, 0x40, 0xff}
-	colorGold      = color.RGBA{0xff, 0xd7, 0x00, 0xff}
-	colorPanel     = color.RGBA{0x20, 0x20, 0x30, 0xff}
-	colorGrid      = color.RGBA{0x40, 0x40, 0x50, 0x80}
-	colorRangeHint = color.NRGBA{0x00, 0xff, 0xff, 0x64}
+	colorBg          = color.RGBA{0x10, 0x14, 0x20, 0xff}
+	colorPanel       = color.RGBA{0x14, 0x19, 0x28, 0xff}
+	colorCard        = color.RGBA{0x1e, 0x26, 0x3b, 0xff}
+	colorCardBorder  = color.RGBA{0x38, 0x46, 0x66, 0xff}
+	colorText        = color.RGBA{0xe8, 0xee, 0xf8, 0xff}
+	colorTextMuted   = color.RGBA{0x8c, 0x9b, 0xb8, 0xff}
+	colorHighlight   = color.RGBA{0x48, 0xe5, 0xff, 0xff}
+	colorRed         = color.RGBA{0xff, 0x52, 0x5c, 0xff}
+	colorGreen       = color.RGBA{0x4c, 0xe6, 0x8a, 0xff}
+	colorGold        = color.RGBA{0xff, 0xd4, 0x47, 0xff}
+	colorShadow      = color.NRGBA{0x06, 0x08, 0x0e, 0x70}
+	colorOverlayDim  = color.NRGBA{0x0a, 0x0e, 0x18, 0xc8}
+	colorBannerBg    = color.NRGBA{0x10, 0x16, 0x26, 0xd8}
+	colorGridLine    = color.NRGBA{0x80, 0xa8, 0xd8, 0x32}
+	colorRoadEdge    = color.NRGBA{0x18, 0x20, 0x12, 0x55}
+	colorRangeHint   = color.NRGBA{0x48, 0xe5, 0xff, 0x68}
+	colorRangeFill   = color.NRGBA{0x48, 0xe5, 0xff, 0x1c}
+	colorValidTint   = color.NRGBA{0x4c, 0xe6, 0x8a, 0x44}
+	colorInvalidTint = color.NRGBA{0xff, 0x52, 0x5c, 0x50}
 )
 
 var pixelFont = map[rune][]string{
@@ -86,10 +97,17 @@ var pixelFont = map[rune][]string{
 	'/': {"....#", "...#.", "..#..", ".#...", "#...."},
 	'(': {"..#..", ".#...", ".#...", ".#...", "..#.."},
 	')': {"..#..", "...#.", "...#.", "...#.", "..#.."},
+	'[': {".###.", ".#...", ".#...", ".#...", ".###."},
+	']': {".###.", "...#.", "...#.", "...#.", ".###."},
 }
 
-// DrawText draws retro pixel text at (x, y). scale is the pixel size multiplier.
+// DrawText draws crisp retro pixel text at (x, y) with a subtle 1px drop shadow.
 func DrawText(screen *ebiten.Image, text string, x, y, scale int, c color.Color) {
+	drawTextRaw(screen, text, x+scale, y+scale, scale, color.NRGBA{0, 0, 0, 160})
+	drawTextRaw(screen, text, x, y, scale, c)
+}
+
+func drawTextRaw(screen *ebiten.Image, text string, x, y, scale int, c color.Color) {
 	text = strings.ToUpper(text)
 	startX := float32(x)
 	startY := float32(y)
@@ -112,7 +130,10 @@ func DrawText(screen *ebiten.Image, text string, x, y, scale int, c color.Color)
 }
 
 func MeasureText(text string, scale int) (width, height int) {
-	return len(text) * 6 * scale, 5 * scale
+	if len(text) == 0 {
+		return 0, 5 * scale
+	}
+	return (len(text)*6 - 1) * scale, 5 * scale
 }
 
 // DrawTextCentered centers text horizontally around cx.
@@ -121,247 +142,536 @@ func DrawTextCentered(screen *ebiten.Image, text string, cx, y, scale int, c col
 	DrawText(screen, text, cx-w/2, y, scale, c)
 }
 
-func DrawUI(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem) {
+// DrawUI renders the current game state with zero per-frame image allocations.
+func DrawUI(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem, sounds *SoundSystem, op *ebiten.DrawImageOptions) {
 	switch s.State {
 	case sim.StateIntro:
-		drawIntro(screen, s)
+		drawIntro(screen, s, sprites, op)
 	case sim.StateTitle:
-		drawTitle(screen, s)
-	case sim.StateBuild:
-		drawGameEntities(screen, s, sprites)
-		drawBuildHUD(screen, s, sprites)
+		drawTitle(screen, s, sprites, op)
+	case sim.StateBuild, sim.StateAttack:
+		drawGameEntities(screen, s, sprites, op)
 		drawGridOverlay(screen, s)
-	case sim.StateAttack:
-		drawGameEntities(screen, s, sprites)
-		drawAttackHUD(screen, s)
-		drawGridOverlay(screen, s)
+		drawBossBar(screen, s)
+		drawWaveBanner(screen, s)
+		drawGameHUD(screen, s, sprites, sounds, op)
 	case sim.StateWin:
+		drawGameEntities(screen, s, sprites, op)
 		drawWin(screen, s)
 	case sim.StateOver:
+		drawGameEntities(screen, s, sprites, op)
 		drawGameOver(screen, s)
 	}
 }
 
-func drawIntro(screen *ebiten.Image, s *sim.Sim) {
-	screen.Fill(colorBg)
-	elapsed := float64(s.StateTicks) / float64(sim.TickRate)
-	scrollY := 480 - int(elapsed*80)
-
-	DrawTextCentered(screen, "EPIC TOWER DEFENSE", 320, scrollY, 3, colorHighlight)
-	DrawTextCentered(screen, "A SWARM OF ENEMIES APPROACHES", 320, scrollY+60, 2, colorText)
-	DrawTextCentered(screen, "DEFEND YOUR BASE", 320, scrollY+100, 2, colorText)
-	DrawTextCentered(screen, "BUILD TOWERS TO SURVIVE", 320, scrollY+140, 2, colorText)
-	DrawTextCentered(screen, "PRESS ENTER TO SKIP", 320, 420, 2, colorHighlight)
+func drawClip(screen *ebiten.Image, clip *assets.SpriteClip, frame *ebiten.Image, x, y float64, flipX bool, op *ebiten.DrawImageOptions) {
+	if clip == nil || frame == nil {
+		return
+	}
+	op.GeoM.Reset()
+	if flipX {
+		op.GeoM.Scale(-1, 1)
+		op.GeoM.Translate(float64(clip.FrameWidth), 0)
+	}
+	op.GeoM.Translate(x, y)
+	screen.DrawImage(frame, op)
 }
 
-func drawTitle(screen *ebiten.Image, s *sim.Sim) {
-	screen.Fill(colorBg)
+func drawIntro(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem, op *ebiten.DrawImageOptions) {
+	drawGameEntities(screen, s, sprites, op)
+	vector.FillRect(screen, 0, 0, sim.ScreenWidth, sim.ScreenHeight, colorOverlayDim, false)
 
-	glow := uint8(160 + 95*math.Sin(float64(s.StateTicks)*0.08))
-	titleColor := color.RGBA{0, glow, 255, 255}
+	elapsed := float64(s.StateTicks) / float64(sim.TickRate)
+	scrollY := 270 - int(elapsed*42)
+	if scrollY < 130 {
+		scrollY = 130
+	}
 
-	DrawTextCentered(screen, "SWARM DEFENSE", 320, 100, 4, titleColor)
-	DrawTextCentered(screen, fmt.Sprintf("HIGH SCORE: %d", s.HighScore), 320, 250, 2, colorGold)
+	vector.FillRect(screen, 80, 95, 480, 260, colorPanel, false)
+	vector.StrokeRect(screen, 80, 95, 480, 260, 2, colorHighlight, false)
 
-	if s.StateTicks%60 < 30 {
-		DrawTextCentered(screen, "PRESS ENTER TO START", 320, 350, 2, colorHighlight)
+	DrawTextCentered(screen, "DANICAT ARCADE", 320, scrollY, 2, colorGold)
+	DrawTextCentered(screen, "SWARM DEFENSE", 320, scrollY+36, 4, colorHighlight)
+	DrawTextCentered(screen, "HOLD THE VALLEY ROAD", 320, scrollY+96, 2, colorText)
+	DrawTextCentered(screen, "SURVIVE 10 WAVES AND SLAY THE DRAGON", 320, scrollY+124, 1, colorTextMuted)
+	DrawTextCentered(screen, "PRESS ENTER OR CLICK TO SKIP", 320, 400, 2, colorHighlight)
+}
+
+func drawTitle(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem, op *ebiten.DrawImageOptions) {
+	drawGameEntities(screen, s, sprites, op)
+	vector.FillRect(screen, 0, 0, sim.ScreenWidth, sim.ScreenHeight, colorOverlayDim, false)
+
+	// Center arcade title card
+	vector.FillRect(screen, 72, 64, 496, 336, colorPanel, false)
+	vector.StrokeRect(screen, 72, 64, 496, 336, 2, colorHighlight, false)
+	vector.StrokeRect(screen, 78, 70, 484, 324, 1, colorCardBorder, false)
+
+	glow := uint8(170 + 85*math.Sin(float64(s.StateTicks)*0.08))
+	titleColor := color.RGBA{0x30, glow, 0xff, 0xff}
+
+	DrawTextCentered(screen, "DANICAT ARCADE", 320, 86, 2, colorGold)
+	DrawTextCentered(screen, "SWARM DEFENSE", 320, 118, 4, titleColor)
+
+	// Animated hero & boss sprite showcase
+	if sprites != nil {
+		op.ColorScale.Reset()
+		drawClip(screen, sprites.Units[sim.UnitKnight], sprites.Units[sim.UnitKnight].FrameForTick(s.TotalTicks), 164, 186, false, op)
+		drawClip(screen, sprites.Units[sim.UnitArcher], sprites.Units[sim.UnitArcher].FrameForTick(s.TotalTicks), 214, 186, false, op)
+		drawClip(screen, sprites.Units[sim.UnitMage], sprites.Units[sim.UnitMage].FrameForTick(s.TotalTicks), 264, 186, false, op)
+		drawClip(screen, sprites.Enemies[sim.EnemyDragonBoss], sprites.Enemies[sim.EnemyDragonBoss].FrameForTick(s.TotalTicks), 356, 168, true, op)
+	}
+
+	DrawTextCentered(screen, fmt.Sprintf("HIGH SCORE: %d", s.HighScore), 320, 256, 2, colorGold)
+	DrawTextCentered(screen, "1-8: SELECT  CLICK: PLACE  SPACE: WAVE", 320, 294, 1, colorTextMuted)
+	DrawTextCentered(screen, "RIGHT-CLICK: CANCEL  F: 2X SPEED  M: MUTE", 320, 310, 1, colorTextMuted)
+
+	if s.StateTicks%60 < 38 {
+		DrawTextCentered(screen, "PRESS ENTER OR CLICK TO PLAY", 320, 350, 2, colorGreen)
 	}
 }
 
-func drawHUDPanel(screen *ebiten.Image, title string, accent color.Color, s *sim.Sim) {
+func drawGameHUD(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem, sounds *SoundSystem, op *ebiten.DrawImageOptions) {
+	// Main bottom dock
 	vector.FillRect(screen, 0, sim.PlayfieldHeight, sim.ScreenWidth, sim.ScreenHeight-sim.PlayfieldHeight, colorPanel, false)
-	vector.StrokeRect(screen, 0, sim.PlayfieldHeight, sim.ScreenWidth, sim.ScreenHeight-sim.PlayfieldHeight, 2, accent, false)
+	accent := colorHighlight
+	phaseTitle := "BUILD"
+	if s.State == sim.StateAttack {
+		accent = colorRed
+		phaseTitle = "ATTACK"
+	}
+	vector.FillRect(screen, 0, sim.PlayfieldHeight, sim.ScreenWidth, 2, accent, false)
 
-	DrawText(screen, title, 10, 394, 2, accent)
-	DrawText(screen, fmt.Sprintf("GOLD: %d", s.Gold), 10, 420, 2, colorGold)
-	DrawText(screen, fmt.Sprintf("LIVES: %d", s.Lives), 10, 440, 2, colorRed)
-	DrawText(screen, fmt.Sprintf("WAVE: %d", s.Wave), 10, 460, 2, colorText)
-}
+	// Left status card: phase, gold, lives, base HP
+	vector.FillRect(screen, 6, 392, 142, 82, colorCard, false)
+	vector.StrokeRect(screen, 6, 392, 142, 82, 1, colorCardBorder, false)
 
-func drawBuildHUD(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem) {
-	drawHUDPanel(screen, "BUILD PHASE", colorHighlight, s)
+	if s.State == sim.StateBuild {
+		secs := (s.WaveTicks + sim.TickRate - 1) / sim.TickRate
+		DrawText(screen, fmt.Sprintf("%s %02dS", phaseTitle, secs), 14, 398, 1, accent)
+	} else {
+		DrawText(screen, fmt.Sprintf("%s W%d/%d", phaseTitle, s.Wave, sim.MaxWaves), 14, 398, 1, accent)
+	}
 
+	DrawText(screen, fmt.Sprintf("GOLD: %d", s.Gold), 14, 412, 1, colorGold)
+	DrawText(screen, fmt.Sprintf("LIVES: %d", s.Lives), 14, 426, 1, colorRed)
+	DrawText(screen, fmt.Sprintf("WAVE: %d/%d", s.Wave, sim.MaxWaves), 14, 440, 1, colorText)
+
+	// Compact Base HP bar inside left card
+	hpPct := float32(s.BaseHealth) / float32(sim.InitialBaseHealth)
+	if hpPct < 0 {
+		hpPct = 0
+	}
+	if hpPct > 1 {
+		hpPct = 1
+	}
+	DrawText(screen, "HP", 14, 456, 1, colorTextMuted)
+	vector.FillRect(screen, 32, 456, 108, 8, color.RGBA{0x32, 0x10, 0x14, 0xff}, false)
+	vector.FillRect(screen, 32, 456, 108*hpPct, 8, colorRed, false)
+	vector.StrokeRect(screen, 32, 456, 108, 8, 1, colorCardBorder, false)
+
+	// Center catalog slots (available in both Build and Attack phases)
 	for i, item := range sim.Catalog {
 		x := hudCatalogX + i*hudSlotStride
 		y := hudCatalogY
+		canAfford := s.Gold >= item.Cost
 
-		vector.FillRect(screen, float32(x), float32(y), hudSlotSize, hudSlotSize, color.RGBA{30, 30, 45, 255}, false)
-		vector.StrokeRect(screen, float32(x), float32(y), hudSlotSize, hudSlotSize, 1, color.RGBA{60, 60, 80, 255}, false)
-
-		var spriteImg *ebiten.Image
-		if item.IsBuilding {
-			spriteImg = sprites.Buildings[sim.BuildingType(item.Type)]
-		} else {
-			spriteImg = sprites.Units[sim.UnitType(item.Type)][0][0]
+		vector.FillRect(screen, float32(x), float32(y), hudSlotSize, hudSlotSize, colorCard, false)
+		borderCol := colorCardBorder
+		if s.SelectedCatalog == i {
+			borderCol = colorHighlight
 		}
-		if spriteImg != nil {
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(float64(x), float64(y))
-			screen.DrawImage(spriteImg, op)
+		vector.StrokeRect(screen, float32(x), float32(y), hudSlotSize, hudSlotSize, 1, borderCol, false)
+
+		if sprites != nil {
+			var clip *assets.SpriteClip
+			if item.IsBuilding {
+				clip = sprites.Buildings[sim.BuildingType(item.Type)]
+			} else {
+				clip = sprites.Units[sim.UnitType(item.Type)]
+			}
+			if clip != nil {
+				op.ColorScale.Reset()
+				if !canAfford {
+					op.ColorScale.Scale(0.45, 0.45, 0.5, 0.85)
+				}
+				frame := clip.FrameAt(0)
+				if s.SelectedCatalog == i {
+					frame = clip.FrameForTick(s.TotalTicks)
+				}
+				drawClip(screen, clip, frame, float64(x+2), float64(y+2), false, op)
+				op.ColorScale.Reset()
+			}
 		}
 
 		if s.SelectedCatalog == i {
 			vector.StrokeRect(screen, float32(x-2), float32(y-2), hudSlotSize+4, hudSlotSize+4, 2, colorHighlight, false)
 		}
 
+		// Key hotkey badge in top-left corner of slot
+		DrawText(screen, fmt.Sprintf("%d", i+1), x+2, y+2, 1, colorTextMuted)
+
+		// Name and cost below slot
+		costColor := colorGold
+		if !canAfford {
+			costColor = colorRed
+		}
 		DrawTextCentered(screen, item.Name, x+hudSlotSize/2, y+hudSlotSize+4, 1, colorText)
-		DrawTextCentered(screen, fmt.Sprintf("%d", item.Cost), x+hudSlotSize/2, y+hudSlotSize+13, 1, colorGold)
+		DrawTextCentered(screen, fmt.Sprintf("%d", item.Cost), x+hudSlotSize/2, y+hudSlotSize+14, 1, costColor)
 	}
 
-	DrawText(screen, "SPACE: START", 545, 400, 1, colorGreen)
-	DrawText(screen, "1-8: SELECT", 545, 415, 1, colorText)
-	DrawText(screen, "CLICK HUD SLOT", 545, 435, 1, colorHighlight)
-	DrawText(screen, "CLICK MAP GRD", 545, 450, 1, colorHighlight)
-}
+	// Right status card: score, wave progress / launch CTA, speed & audio toggles
+	vector.FillRect(screen, 514, 392, 120, 82, colorCard, false)
+	vector.StrokeRect(screen, 514, 392, 120, 82, 1, colorCardBorder, false)
 
-func drawAttackHUD(screen *ebiten.Image, s *sim.Sim) {
-	drawHUDPanel(screen, "ATTACK PHASE", colorRed, s)
-	DrawText(screen, fmt.Sprintf("SCORE: %d", s.Score), 200, 394, 2, colorText)
+	DrawText(screen, fmt.Sprintf("SCR %d", s.Score), 522, 398, 1, colorText)
 
-	DrawText(screen, "BASE HP", 200, 420, 2, colorText)
-	hpPercent := float32(s.BaseHealth) / float32(sim.InitialBaseHealth)
-	if hpPercent < 0 {
-		hpPercent = 0
+	if s.State == sim.StateBuild {
+		DrawText(screen, "SPACE: GO!", 522, 416, 1, colorGreen)
+		DrawText(screen, "RMB: CLEAR", 522, 430, 1, colorTextMuted)
+	} else {
+		DrawText(screen, "WAVE PROG", 522, 414, 1, colorTextMuted)
+		wavePct := float32(1)
+		if s.WaveTotalCount > 0 {
+			remaining := len(s.SpawnQueue) + len(s.Enemies)
+			done := s.WaveTotalCount - remaining
+			if done < 0 {
+				done = 0
+			}
+			wavePct = float32(done) / float32(s.WaveTotalCount)
+		}
+		if wavePct < 0 {
+			wavePct = 0
+		}
+		if wavePct > 1 {
+			wavePct = 1
+		}
+		vector.FillRect(screen, 522, 426, 104, 10, color.RGBA{0x10, 0x2c, 0x1a, 0xff}, false)
+		vector.FillRect(screen, 522, 426, 104*wavePct, 10, colorGreen, false)
+		vector.StrokeRect(screen, 522, 426, 104, 10, 1, colorCardBorder, false)
 	}
-	vector.FillRect(screen, 200, 440, 150, 15, color.RGBA{50, 0, 0, 255}, false)
-	vector.FillRect(screen, 200, 440, 150*hpPercent, 15, colorRed, false)
 
-	DrawText(screen, "WAVE PROG", 400, 420, 2, colorText)
-	wavePercent := float32(1)
-	if s.WaveTotalCount > 0 {
-		wavePercent = 1.0 - float32(len(s.SpawnQueue))/float32(s.WaveTotalCount)
+	speedLabel := "1X [F]"
+	speedCol := colorTextMuted
+	if s.GameSpeed == 2 {
+		speedLabel = "2X [F]"
+		speedCol = colorGold
 	}
-	if wavePercent < 0 {
-		wavePercent = 0
+	DrawText(screen, speedLabel, 522, 446, 1, speedCol)
+
+	muteLabel := "SND [M]"
+	muteCol := colorGreen
+	if sounds != nil && sounds.IsMuted() {
+		muteLabel = "MUTE[M]"
+		muteCol = colorRed
 	}
-	if wavePercent > 1 {
-		wavePercent = 1
-	}
-	vector.FillRect(screen, 400, 440, 150, 15, color.RGBA{0, 50, 0, 255}, false)
-	vector.FillRect(screen, 400, 440, 150*wavePercent, 15, colorGreen, false)
+	DrawText(screen, muteLabel, 522, 460, 1, muteCol)
 }
 
 func drawGridOverlay(screen *ebiten.Image, s *sim.Sim) {
+	showGrid := s.State == sim.StateBuild || s.SelectedCatalog >= 0
+	if !showGrid {
+		return
+	}
+
 	for x := 0; x <= sim.GridWidth; x++ {
-		vector.StrokeLine(screen, float32(x*sim.TileSize), 0, float32(x*sim.TileSize), sim.PlayfieldHeight, 1, colorGrid, false)
+		vector.StrokeLine(screen, float32(x*sim.TileSize), 0, float32(x*sim.TileSize), sim.PlayfieldHeight, 1, colorGridLine, false)
 	}
 	for y := 0; y <= sim.GridHeight; y++ {
-		vector.StrokeLine(screen, 0, float32(y*sim.TileSize), sim.PlayfieldWidth, float32(y*sim.TileSize), 1, colorGrid, false)
+		vector.StrokeLine(screen, 0, float32(y*sim.TileSize), sim.PlayfieldWidth, float32(y*sim.TileSize), 1, colorGridLine, false)
 	}
 
-	if s.State == sim.StateBuild && s.CursorX >= 0 && s.CursorX < sim.GridWidth && s.CursorY >= 0 && s.CursorY < sim.GridHeight {
+	if s.CursorX >= 0 && s.CursorX < sim.GridWidth && s.CursorY >= 0 && s.CursorY < sim.GridHeight {
 		cx, cy := float32(s.CursorX*sim.TileSize), float32(s.CursorY*sim.TileSize)
-		vector.StrokeRect(screen, cx, cy, sim.TileSize, sim.TileSize, 2, colorHighlight, false)
 
 		if s.SelectedCatalog >= 0 && s.SelectedCatalog < len(sim.Catalog) {
-			item := sim.Catalog[s.SelectedCatalog]
-			if item.IsBuilding {
-				r := float32(sim.BuildingSpecs[sim.BuildingType(item.Type)].Range)
-				if r > 0 {
-					vector.StrokeCircle(screen, cx+16, cy+16, r, 1, colorRangeHint, true)
-				}
+			valid := s.CanPlaceAt(s.CursorX, s.CursorY)
+			fillCol := colorInvalidTint
+			strokeCol := colorRed
+			if valid {
+				fillCol = colorValidTint
+				strokeCol = colorGreen
 			}
+			vector.FillRect(screen, cx, cy, sim.TileSize, sim.TileSize, fillCol, false)
+			vector.StrokeRect(screen, cx, cy, sim.TileSize, sim.TileSize, 2, strokeCol, false)
+
+			item := sim.Catalog[s.SelectedCatalog]
+			var r float32
+			if item.IsBuilding {
+				r = float32(sim.BuildingSpecs[sim.BuildingType(item.Type)].Range)
+			} else {
+				r = float32(sim.UnitSpecs[sim.UnitType(item.Type)].Range)
+			}
+			if r > 0 {
+				vector.FillCircle(screen, cx+16, cy+16, r, colorRangeFill, true)
+				vector.StrokeCircle(screen, cx+16, cy+16, r, 1, colorRangeHint, true)
+			}
+		} else {
+			vector.StrokeRect(screen, cx, cy, sim.TileSize, sim.TileSize, 1, colorHighlight, false)
 		}
 	}
 }
 
-func drawWin(screen *ebiten.Image, s *sim.Sim) {
-	screen.Fill(colorBg)
-	DrawTextCentered(screen, "VICTORY", 320, 100, 6, colorGold)
-	DrawTextCentered(screen, fmt.Sprintf("FINAL SCORE: %d", s.Score), 320, 200, 3, colorText)
-	DrawTextCentered(screen, fmt.Sprintf("WAVE REACHED: %d", s.Wave), 320, 250, 2, colorText)
-	DrawTextCentered(screen, fmt.Sprintf("GOLD EARNED: %d", s.Gold), 320, 300, 2, colorText)
+func drawBossBar(screen *ebiten.Image, s *sim.Sim) {
+	for _, e := range s.Enemies {
+		if e.Type == sim.EnemyDragonBoss {
+			pct := float32(e.Health / e.MaxHealth)
+			if pct < 0 {
+				pct = 0
+			}
+			vector.FillRect(screen, 140, 8, 360, 22, colorBannerBg, false)
+			vector.StrokeRect(screen, 140, 8, 360, 22, 1, colorRed, false)
+			DrawText(screen, "DRAGON KING", 148, 12, 1, colorGold)
+			vector.FillRect(screen, 226, 13, 266, 10, color.RGBA{0x38, 0x0a, 0x0e, 0xff}, false)
+			vector.FillRect(screen, 226, 13, 266*pct, 10, colorRed, false)
+			return
+		}
+	}
+}
 
-	if s.StateTicks%60 < 30 {
-		DrawTextCentered(screen, "PRESS ENTER TO RETURN", 320, 400, 2, colorHighlight)
+func drawWaveBanner(screen *ebiten.Image, s *sim.Sim) {
+	if s.WaveBannerTicks <= 0 || s.WaveBannerText == "" {
+		return
+	}
+	w, _ := MeasureText(s.WaveBannerText, 2)
+	boxW := float32(w + 32)
+	boxX := float32(sim.ScreenWidth)/2 - boxW/2
+	boxY := float32(38)
+	vector.FillRect(screen, boxX, boxY, boxW, 28, colorBannerBg, false)
+	vector.StrokeRect(screen, boxX, boxY, boxW, 28, 2, colorGold, false)
+	DrawTextCentered(screen, s.WaveBannerText, sim.ScreenWidth/2, int(boxY)+9, 2, colorGold)
+}
+
+func drawWin(screen *ebiten.Image, s *sim.Sim) {
+	vector.FillRect(screen, 0, 0, sim.ScreenWidth, sim.ScreenHeight, colorOverlayDim, false)
+	vector.FillRect(screen, 96, 74, 448, 326, colorPanel, false)
+	vector.StrokeRect(screen, 96, 74, 448, 326, 2, colorGold, false)
+
+	DrawTextCentered(screen, "VICTORY!", 320, 104, 5, colorGold)
+	DrawTextCentered(screen, "THE VALLEY STANDS", 320, 162, 2, colorGreen)
+	DrawTextCentered(screen, fmt.Sprintf("FINAL SCORE: %d", s.Score), 320, 210, 2, colorText)
+	DrawTextCentered(screen, fmt.Sprintf("HIGH SCORE: %d", s.HighScore), 320, 240, 2, colorGold)
+	DrawTextCentered(screen, fmt.Sprintf("GOLD REMAINING: %d", s.Gold), 320, 270, 2, colorTextMuted)
+
+	if s.StateTicks%60 < 38 {
+		DrawTextCentered(screen, "PRESS ENTER OR CLICK TO PLAY AGAIN", 320, 342, 2, colorHighlight)
 	}
 }
 
 func drawGameOver(screen *ebiten.Image, s *sim.Sim) {
-	screen.Fill(color.RGBA{50, 0, 0, 255})
-	DrawTextCentered(screen, "GAME OVER", 320, 100, 6, colorRed)
-	DrawTextCentered(screen, "THE BASE WAS DESTROYED", 320, 180, 2, colorText)
-	DrawTextCentered(screen, fmt.Sprintf("FINAL SCORE: %d", s.Score), 320, 250, 3, colorText)
-	DrawTextCentered(screen, fmt.Sprintf("WAVE REACHED: %d", s.Wave), 320, 300, 2, colorText)
+	vector.FillRect(screen, 0, 0, sim.ScreenWidth, sim.ScreenHeight, color.NRGBA{0x24, 0x06, 0x0a, 0xd4}, false)
+	vector.FillRect(screen, 96, 74, 448, 326, colorPanel, false)
+	vector.StrokeRect(screen, 96, 74, 448, 326, 2, colorRed, false)
 
-	if s.StateTicks%60 < 30 {
-		DrawTextCentered(screen, "PRESS ENTER TO RETRY", 320, 400, 2, colorHighlight)
+	DrawTextCentered(screen, "GAME OVER", 320, 104, 5, colorRed)
+	DrawTextCentered(screen, "THE CITADEL HAS FALLEN", 320, 162, 2, colorText)
+	DrawTextCentered(screen, fmt.Sprintf("FINAL SCORE: %d", s.Score), 320, 210, 2, colorGold)
+	DrawTextCentered(screen, fmt.Sprintf("WAVE REACHED: %d/%d", s.Wave, sim.MaxWaves), 320, 240, 2, colorText)
+	DrawTextCentered(screen, fmt.Sprintf("HIGH SCORE: %d", s.HighScore), 320, 270, 2, colorTextMuted)
+
+	if s.StateTicks%60 < 38 {
+		DrawTextCentered(screen, "PRESS ENTER OR CLICK TO RETRY", 320, 342, 2, colorHighlight)
 	}
 }
 
-func drawGameEntities(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem) {
+func drawGameEntities(screen *ebiten.Image, s *sim.Sim, sprites *SpriteSystem, op *ebiten.DrawImageOptions) {
+	if sprites == nil {
+		return
+	}
+
+	// Deterministic screen shake offset during impacts
+	var shakeX, shakeY float64
+	if s.ScreenShakeTicks > 0 && s.ScreenShakeMag > 0 {
+		phase := float64(s.TotalTicks) * 1.9
+		shakeX = math.Sin(phase) * s.ScreenShakeMag
+		shakeY = math.Cos(phase*1.3) * s.ScreenShakeMag
+	}
+
+	// Layer 1: Terrain & road figure-ground layering
+	op.ColorScale.Reset()
 	for x := 0; x < sim.GridWidth; x++ {
 		for y := 0; y < sim.GridHeight; y++ {
-			tileIdx := int(s.Grid[x][y])
-			if tileIdx >= 0 && tileIdx < len(sprites.Tiles) {
-				if img := sprites.Tiles[tileIdx]; img != nil {
-					op := &ebiten.DrawImageOptions{}
-					op.GeoM.Translate(float64(x*sim.TileSize), float64(y*sim.TileSize))
-					screen.DrawImage(img, op)
+			px := float64(x*sim.TileSize) + shakeX
+			py := float64(y*sim.TileSize) + shakeY
+
+			// Always lay down grass underneath so alpha edges blend cleanly
+			grassClip := sprites.GrassA
+			if (x+y)%2 == 1 {
+				grassClip = sprites.GrassB
+			}
+			drawClip(screen, grassClip, grassClip.FrameAt(0), px, py, false, op)
+
+			switch s.Grid[x][y] {
+			case sim.TilePath:
+				drawClip(screen, sprites.Path, sprites.Path.FrameAt(0), px, py, false, op)
+				// Subtle edge border where road meets grass
+				if y > 0 && s.Grid[x][y-1] != sim.TilePath && s.Grid[x][y-1] != sim.TileEnemyBase && s.Grid[x][y-1] != sim.TilePlayerBase {
+					vector.FillRect(screen, float32(px), float32(py), sim.TileSize, 2, colorRoadEdge, false)
 				}
+				if y < sim.GridHeight-1 && s.Grid[x][y+1] != sim.TilePath && s.Grid[x][y+1] != sim.TileEnemyBase && s.Grid[x][y+1] != sim.TilePlayerBase {
+					vector.FillRect(screen, float32(px), float32(py+sim.TileSize-2), sim.TileSize, 2, colorRoadEdge, false)
+				}
+			case sim.TileObstacle:
+				vector.FillRect(screen, float32(px+4), float32(py+24), 24, 6, colorShadow, false)
+				drawClip(screen, sprites.Obstacle, sprites.Obstacle.FrameAt(0), px, py, false, op)
+			case sim.TileBuilding:
+				drawClip(screen, sprites.Foundation, sprites.Foundation.FrameAt(0), px, py, false, op)
+			case sim.TileEnemyBase:
+				drawClip(screen, sprites.Path, sprites.Path.FrameAt(0), px, py, false, op)
+				drawClip(screen, sprites.EnemyBase, sprites.EnemyBase.FrameForTick(s.TotalTicks), px, py, false, op)
+			case sim.TilePlayerBase:
+				drawClip(screen, sprites.Path, sprites.Path.FrameAt(0), px, py, false, op)
+				drawClip(screen, sprites.PlayerBase, sprites.PlayerBase.FrameForTick(s.TotalTicks), px, py, false, op)
 			}
 		}
 	}
 
+	// Layer 2: Buildings with recoil kick and health bars
 	for _, b := range s.Buildings {
-		if img := sprites.Buildings[b.Type]; img != nil {
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(float64(b.GridX*sim.TileSize), float64(b.GridY*sim.TileSize))
-			screen.DrawImage(img, op)
+		clip := sprites.Buildings[b.Type]
+		if clip == nil {
+			continue
 		}
+		px := float64(b.GridX*sim.TileSize) + shakeX
+		py := float64(b.GridY*sim.TileSize) + shakeY
+		if b.RecoilTicks > 0 {
+			py -= float64(b.RecoilTicks) * 0.35
+		}
+		op.ColorScale.Reset()
+		if b.HitFlashTicks > 0 {
+			op.ColorScale.Scale(1.8, 1.8, 1.8, 1.0)
+		}
+		drawClip(screen, clip, clip.FrameForTick(s.TotalTicks+b.GridX*7), px, py, false, op)
+		op.ColorScale.Reset()
+
 		if b.Health < b.MaxHealth {
-			drawHealthBar(screen, float64(b.GridX*sim.TileSize+4), float64(b.GridY*sim.TileSize-6), 24, 3, b.Health/b.MaxHealth)
+			drawHealthBar(screen, px+4, py-5, 24, 3, b.Health/b.MaxHealth)
 		}
 	}
 
+	// Layer 3: Units with drop shadows, directional flip, recoil, and hit flash
 	for _, u := range s.Units {
-		frame := u.AnimFrame % 4
-		if img := sprites.Units[u.Type][u.Direction][frame]; img != nil {
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(u.X-16, u.Y-16)
-			screen.DrawImage(img, op)
+		clip := sprites.Units[u.Type]
+		if clip == nil {
+			continue
 		}
+		px := u.X - float64(clip.FrameWidth)/2 + shakeX
+		py := u.Y - float64(clip.FrameHeight)/2 + shakeY
+		vector.FillRect(screen, float32(u.X-9+shakeX), float32(u.Y+10+shakeY), 18, 5, colorShadow, false)
+
+		if u.RecoilTicks > 0 {
+			py -= float64(u.RecoilTicks) * 0.35
+		}
+		op.ColorScale.Reset()
+		if u.HitFlashTicks > 0 {
+			op.ColorScale.Scale(1.9, 1.9, 1.9, 1.0)
+		}
+		drawClip(screen, clip, clip.FrameAt(u.AnimFrame), px, py, u.Direction == 2, op)
+		op.ColorScale.Reset()
+
 		if u.Health < u.MaxHealth {
-			drawHealthBar(screen, u.X-12, u.Y-18, 24, 3, u.Health/u.MaxHealth)
+			drawHealthBar(screen, u.X-12+shakeX, u.Y-18+shakeY, 24, 3, u.Health/u.MaxHealth)
 		}
 	}
 
+	// Layer 4: Enemies with shadows, stealth alpha, slow frost tint, and hit flash
 	for _, e := range s.Enemies {
-		frame := e.AnimFrame % 4
-		if img := sprites.Enemies[e.Type][e.Direction][frame]; img != nil {
-			op := &ebiten.DrawImageOptions{}
-			if e.Type == sim.EnemyDragonBoss {
-				op.GeoM.Translate(e.X-32, e.Y-32)
-			} else {
-				op.GeoM.Translate(e.X-16, e.Y-16)
-			}
-			screen.DrawImage(img, op)
+		clip := sprites.Enemies[e.Type]
+		if clip == nil {
+			continue
 		}
-		if e.Health < e.MaxHealth {
-			hY := e.Y - 18
-			if e.Type == sim.EnemyDragonBoss {
-				hY = e.Y - 36
-			}
-			drawHealthBar(screen, e.X-12, hY, 24, 3, e.Health/e.MaxHealth)
+		halfW := float64(clip.FrameWidth) / 2
+		halfH := float64(clip.FrameHeight) / 2
+		px := e.X - halfW + shakeX
+		py := e.Y - halfH + shakeY
+
+		shadowW := float32(18)
+		shadowY := float32(e.Y + 10 + shakeY)
+		if e.Type == sim.EnemyDragonBoss {
+			shadowW = 42
+			shadowY = float32(e.Y + 24 + shakeY)
+		}
+		vector.FillRect(screen, float32(e.X+shakeX)-shadowW/2, shadowY, shadowW, 6, colorShadow, false)
+
+		op.ColorScale.Reset()
+		if e.IsStealth {
+			op.ColorScale.ScaleAlpha(0.55)
+		}
+		if e.SlowDuration > 0 {
+			op.ColorScale.Scale(0.65, 0.95, 1.4, 1.0)
+		}
+		if e.HitFlashTicks > 0 {
+			op.ColorScale.Scale(2.0, 2.0, 2.0, 1.0)
+		}
+		drawClip(screen, clip, clip.FrameAt(e.AnimFrame), px, py, e.Direction == 2, op)
+		op.ColorScale.Reset()
+
+		if e.Health < e.MaxHealth && e.Type != sim.EnemyDragonBoss {
+			drawHealthBar(screen, e.X-12+shakeX, e.Y-halfH-4+shakeY, 24, 3, e.Health/e.MaxHealth)
 		}
 	}
 
+	// Layer 5: Rotated projectiles
+	op.ColorScale.Reset()
 	for _, p := range s.Projectiles {
-		if img := sprites.Projectiles[p.Type]; img != nil {
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(p.X-16, p.Y-16)
-			screen.DrawImage(img, op)
+		clip := sprites.Projectiles[p.Type]
+		if clip == nil {
+			continue
 		}
+		frame := clip.FrameForTick(s.TotalTicks)
+		if frame == nil {
+			continue
+		}
+		tx, ty := p.TargetX, p.TargetY
+		if p.Target != nil {
+			tx, ty = p.Target.X, p.Target.Y
+		} else if p.TargetUnit != nil {
+			tx, ty = p.TargetUnit.X, p.TargetUnit.Y
+		}
+		angle := math.Atan2(ty-p.Y, tx-p.X)
+		halfW := float64(clip.FrameWidth) / 2
+		halfH := float64(clip.FrameHeight) / 2
+
+		op.GeoM.Reset()
+		op.GeoM.Translate(-halfW, -halfH)
+		op.GeoM.Rotate(angle)
+		op.GeoM.Translate(p.X+shakeX, p.Y+shakeY)
+		screen.DrawImage(frame, op)
 	}
 
+	// Layer 6: Particles with alpha fade
 	for _, part := range s.Particles {
+		alphaFrac := 1.0 - float64(part.Life)/float64(part.MaxLife)
+		if alphaFrac < 0 {
+			alphaFrac = 0
+		}
+		a := uint8(float64(part.Color&0xFF) * alphaFrac)
 		c := color.NRGBA{
 			R: uint8((part.Color >> 24) & 0xFF),
 			G: uint8((part.Color >> 16) & 0xFF),
 			B: uint8((part.Color >> 8) & 0xFF),
-			A: uint8(part.Color & 0xFF),
+			A: a,
 		}
-		vector.FillRect(screen, float32(part.X-1), float32(part.Y-1), 2, 2, c, false)
+		sz := part.Size
+		if sz < 2 {
+			sz = 2
+		}
+		vector.FillRect(screen, float32(part.X+shakeX)-sz/2, float32(part.Y+shakeY)-sz/2, sz, sz, c, false)
+	}
+
+	// Layer 7: Floating text popups
+	for _, ft := range s.FloatingTexts {
+		alphaFrac := 1.0 - float64(ft.Life)/float64(ft.MaxLife)
+		if alphaFrac < 0 {
+			alphaFrac = 0
+		}
+		a := uint8(float64(ft.Color&0xFF) * alphaFrac)
+		c := color.NRGBA{
+			R: uint8((ft.Color >> 24) & 0xFF),
+			G: uint8((ft.Color >> 16) & 0xFF),
+			B: uint8((ft.Color >> 8) & 0xFF),
+			A: a,
+		}
+		DrawTextCentered(screen, ft.Text, int(ft.X+shakeX), int(ft.Y+shakeY), 1, c)
 	}
 }
 
@@ -372,6 +682,13 @@ func drawHealthBar(screen *ebiten.Image, x, y, w, h float64, percent float64) {
 	if percent > 1 {
 		percent = 1
 	}
-	vector.FillRect(screen, float32(x), float32(y), float32(w), float32(h), color.RGBA{50, 0, 0, 255}, false)
-	vector.FillRect(screen, float32(x), float32(y), float32(w*percent), float32(h), color.RGBA{40, 220, 40, 255}, false)
+	vector.FillRect(screen, float32(x-1), float32(y-1), float32(w+2), float32(h+2), color.RGBA{0x0c, 0x0e, 0x16, 0xff}, false)
+	vector.FillRect(screen, float32(x), float32(y), float32(w), float32(h), color.RGBA{0x44, 0x10, 0x14, 0xff}, false)
+	barCol := colorGreen
+	if percent < 0.35 {
+		barCol = colorRed
+	} else if percent < 0.65 {
+		barCol = colorGold
+	}
+	vector.FillRect(screen, float32(x), float32(y), float32(w*percent), float32(h), barCol, false)
 }

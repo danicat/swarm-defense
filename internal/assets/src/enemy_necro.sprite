@@ -1,0 +1,29 @@
+title "Dread Necromancer"
+type sprite
+size 32x32
+palette arcane
+outline #141020
+light -0.5,-0.7
+
+part robe ramp=obsidian z=1 pivot=16,21 dither=bayer2
+  poly 16,12 24,28 8,28 r=1.4
+  box 16,22 2.0,6.0 ramp=crimson
+
+part skull ramp=bone z=3 pivot=16,11
+  circle 16,11 r=4.2
+  pixel 14,11 w=2 h=2 step=3 ramp=emerald
+  pixel 18,11 w=2 h=2 step=3 ramp=emerald
+
+part horns ramp=bone z=4 pivot=16,8
+  capsule 12,8 8,4 r=1.2
+  capsule 20,8 24,4 r=1.2
+
+part staff ramp=obsidian z=4 pivot=24,18
+  capsule 24,26 24,9 r=1.2
+  circle 24,8 r=2.6 ramp=emerald
+
+tag walk frames=4 duration=150ms loop=pingpong
+  pose robe dy=sin(1.0)
+  pose skull dy=sin(1.0)
+  pose horns dy=sin(1.0)
+  pose staff dy=sin(1.6)

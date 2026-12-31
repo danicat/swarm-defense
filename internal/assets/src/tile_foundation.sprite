@@ -1,0 +1,24 @@
+title "Building Foundation"
+type tileset
+size 32x32
+palette snes
+outline none
+light -0.5,-0.7
+
+ramp meadow #1F4E2E #2E6F3B #44944A #6BBF59
+ramp plinth #3A3D52 #5B617A #858DA8 #B8C0D9
+
+part ground ramp=meadow z=0
+  box 16,16 16,16 step=1
+
+part pad ramp=plinth z=2
+  box 16,16 13.5,13.5 r=2.0
+  box 16,16 10.5,10.5 r=1.0 step=2
+
+part rivets ramp=steel z=3
+  pixel 5,5 w=2 h=2 step=3
+  pixel 25,5 w=2 h=2 step=3
+  pixel 5,25 w=2 h=2 step=3
+  pixel 25,25 w=2 h=2 step=3
+
+tag tile frames=1 duration=200ms loop=loop

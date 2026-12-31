@@ -1,0 +1,29 @@
+title "Cobble Path Tile"
+type tileset
+size 32x32
+palette desert
+outline none
+light -0.5,-0.7
+
+ramp dirt   #473222 #6B4D35 #8C6849 #B58D67
+ramp cobble #594A3E #877564 #B5A18D #DECBB4
+
+part mortar ramp=dirt z=0 dither=bayer2
+  box 16,16 16,16 step=1
+
+part stones ramp=cobble z=2
+  box 7,6 5.5,4.0 r=1.5
+  box 21,6 6.5,4.0 r=1.5
+  box 4,16 3.5,4.0 r=1.2
+  box 15,16 6.0,4.0 r=1.5
+  box 27,16 4.0,4.0 r=1.2
+  box 9,26 6.5,4.0 r=1.5
+  box 23,26 6.0,4.0 r=1.5
+
+part pebbles ramp=dirt z=3
+  pixel 13,11 w=2 h=1 step=0
+  pixel 26,11 w=1 h=1 step=0
+  pixel 18,21 w=2 h=1 step=0
+  pixel 3,21 w=1 h=1 step=0
+
+tag tile frames=1 duration=200ms loop=loop

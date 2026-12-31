@@ -1,0 +1,15 @@
+title "Cannonball"
+type sprite
+size 16x16
+palette neogeo
+outline #141020
+light -0.5,-0.7
+
+part ball ramp=obsidian z=1
+  circle 8,9 r=4.5
+  pixel 6,7 w=2 h=2 step=3 ramp=steel
+
+part fuse ramp=gold z=2
+  circle 11,4 r=2.0 step=3
+
+tag fly frames=1 duration=100ms loop=loop

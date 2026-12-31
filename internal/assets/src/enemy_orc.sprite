@@ -1,0 +1,31 @@
+title "Orc Brute"
+type sprite
+size 32x32
+palette forest
+outline #141020
+light -0.5,-0.7
+
+part legs ramp=leather z=0 pivot=16,26
+  box 12,26 2.5,3.5 r=0.6
+  box 20,26 2.5,3.5 r=0.6
+
+part torso ramp=emerald z=1 pivot=16,19 dither=bayer2
+  box 16,19 7.0,5.5 r=1.8
+  box 10,16 2.8,2.5 r=0.8 ramp=steel
+  box 22,16 2.8,2.5 r=0.8 ramp=steel
+
+part head ramp=emerald z=3 pivot=16,11
+  circle 16,11 r=4.6
+  pixel 14,10 w=2 h=2 step=3 ramp=crimson
+  pixel 18,10 w=2 h=2 step=3 ramp=crimson
+  pixel 13,14 w=1 h=2 step=3 ramp=bone
+  pixel 19,14 w=1 h=2 step=3 ramp=bone
+
+part axe ramp=steel z=4 pivot=24,18
+  capsule 24,23 24,9 r=1.2 ramp=wood
+  poly 24,9 29,7 29,14 24,13 r=0.5
+
+tag walk frames=4 duration=140ms loop=loop
+  pose torso dy=abs_sin(1.2) squash=sin(0.06)
+  pose head dy=abs_sin(1.2)
+  pose axe rot=sin(14)

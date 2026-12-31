@@ -1,0 +1,51 @@
+{
+  "frames": [
+    {
+      "filename": "Heal Orb #0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 16,
+        "h": 16
+      },
+      "duration": 100
+    }
+  ],
+  "meta": {
+    "app": "https://skills.danicat.dev/sprite-design",
+    "version": "1.0",
+    "image": "proj_heal.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 16,
+      "h": 16
+    },
+    "frameWidth": 16,
+    "frameHeight": 16,
+    "cols": 1,
+    "rows": 1,
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "fly",
+        "fromFrame": 0,
+        "toFrame": 0,
+        "frames": 1,
+        "durationMs": 100,
+        "loop": "loop"
+      }
+    ]
+  }
+}
