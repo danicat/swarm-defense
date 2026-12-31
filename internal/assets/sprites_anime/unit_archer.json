@@ -1,0 +1,61 @@
+{
+  "frames": [
+    {
+      "filename": "unit_archer_0.png",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 140
+    },
+    {
+      "filename": "unit_archer_1.png",
+      "frame": {
+        "x": 32,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 140
+    },
+    {
+      "filename": "unit_archer_2.png",
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 140
+    },
+    {
+      "filename": "unit_archer_3.png",
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 140
+    }
+  ],
+  "meta": {
+    "app": "swarm-defense-anime-pixel",
+    "version": "1.0",
+    "image": "unit_archer.png",
+    "size": {
+      "w": 128,
+      "h": 32
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward"
+      }
+    ]
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "frames": [
+    {
+      "filename": "enemy_skeleton_0.png",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 130
+    },
+    {
+      "filename": "enemy_skeleton_1.png",
+      "frame": {
+        "x": 32,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 130
+    },
+    {
+      "filename": "enemy_skeleton_2.png",
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 130
+    },
+    {
+      "filename": "enemy_skeleton_3.png",
+      "frame": {
+        "x": 96,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 130
+    }
+  ],
+  "meta": {
+    "app": "swarm-defense-anime-pixel",
+    "version": "1.0",
+    "image": "enemy_skeleton.png",
+    "size": {
+      "w": 128,
+      "h": 32
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 3,
+        "direction": "forward"
+      }
+    ]
+  }
+}

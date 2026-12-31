@@ -23,11 +23,15 @@ const (
 	ScreenWidth     = 640
 	ScreenHeight    = 480
 
-	TickRate           = 60
-	IntroDurationTicks = 3 * TickRate
-	BuildPhaseTicks    = 30 * TickRate
-	SpawnIntervalTicks = TickRate
-	MaxWaves           = 10
+	TickRate             = 60
+	IntroCreditsTicks    = 5 * TickRate
+	IntroVideoTicks      = 25 * TickRate
+	IntroDurationTicks   = IntroCreditsTicks + IntroVideoTicks
+	WinDurationTicks     = 12 * TickRate
+	CreditsDurationTicks = 28 * TickRate
+	BuildPhaseTicks      = 30 * TickRate
+	SpawnIntervalTicks   = TickRate
+	MaxWaves             = 10
 
 	InitialGold       = 500
 	InitialLives      = 20
@@ -44,10 +48,50 @@ type GameState int
 const (
 	StateIntro GameState = iota
 	StateTitle
+	StateOptions
 	StateBuild
 	StateAttack
 	StateWin
 	StateOver
+	StateCredits
+)
+
+// ArtStyle selects between the Anime Pixel and Classic sprite sets.
+type ArtStyle int
+
+const (
+	ArtStyleAnime ArtStyle = iota
+	ArtStyleClassic
+)
+
+// String returns the human-readable menu label for the art style.
+func (a ArtStyle) String() string {
+	if a == ArtStyleClassic {
+		return "CLASSIC"
+	}
+	return "ANIME PIXEL"
+}
+
+const (
+	TitleMenuStart = iota
+	TitleMenuOptions
+	TitleMenuCredits
+	TitleMenuCount
+)
+
+const (
+	OptionsMenuArtStyle = iota
+	OptionsMenuAudio
+	OptionsMenuSpeed
+	OptionsMenuReplayIntro
+	OptionsMenuBack
+	OptionsMenuCount
+)
+
+const (
+	OverMenuRetry = iota
+	OverMenuTitle
+	OverMenuCount
 )
 
 type TileType int
@@ -125,6 +169,8 @@ const (
 	EventIceShoot
 	EventMageShoot
 	EventHeal
+	EventToggleMute
+	EventSettingsChanged
 )
 
 type CatalogItem struct {
@@ -212,15 +258,21 @@ type Input struct {
 	CursorGridX    int
 	CursorGridY    int
 	ClickPlayfield bool
-	Cancel         bool // Right-click or Escape to deselect
+	Cancel         bool // Right-click or Escape to deselect / go back
 	SelectSlot     int  // -1 for no change, 0..7 to select a catalog slot
 	ClickHUD       bool // true when SelectSlot came from a HUD click
-	Confirm        bool // Enter
+	Confirm        bool // Enter or left-click confirm
 	StartWave      bool // Space
 	ToggleSpeed    bool // F or Tab to toggle 1x/2x speed
+	MenuUp         bool // Up / W in menus
+	MenuDown       bool // Down / S in menus
+	MenuLeft       bool // Left / A in options
+	MenuRight      bool // Right / D in options
+	MenuHover      int  // -1 for none, or 0..N when mouse hovers a menu row
+	MenuClick      int  // -1 for none, or 0..N when mouse clicks a menu row
 }
 
 // EmptyInput returns a neutral Input with no actions pressed.
 func EmptyInput() Input {
-	return Input{SelectSlot: -1}
+	return Input{SelectSlot: -1, MenuHover: -1, MenuClick: -1}
 }

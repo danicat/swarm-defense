@@ -269,6 +269,27 @@ func (s *SoundSystem) StartBGM() {
 	}
 }
 
+// PauseBGM pauses background music without changing the mute flag (e.g. during FMV).
+func (s *SoundSystem) PauseBGM() {
+	if s == nil || s.bgmPlayer == nil {
+		return
+	}
+	if s.bgmPlayer.IsPlaying() {
+		s.bgmPlayer.Pause()
+	}
+}
+
+// SetMuted sets the audio mute state explicitly.
+func (s *SoundSystem) SetMuted(muted bool) {
+	if s == nil {
+		return
+	}
+	s.muted = muted
+	if s.bgmPlayer != nil && s.muted {
+		s.bgmPlayer.Pause()
+	}
+}
+
 // ToggleMute toggles audio mute state for both BGM and SFX.
 func (s *SoundSystem) ToggleMute() {
 	if s == nil {

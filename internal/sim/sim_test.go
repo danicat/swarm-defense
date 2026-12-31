@@ -388,3 +388,77 @@ func TestHeadlessProgressionVictory(t *testing.T) {
 		t.Errorf("non-deterministic victory run")
 	}
 }
+
+func TestMenusOptionsArtStyleAndCreditsFlow(t *testing.T) {
+	s := New(7, 0)
+	if s.ArtStyle != ArtStyleAnime {
+		t.Fatalf("default ArtStyle = %v, want ArtStyleAnime", s.ArtStyle)
+	}
+
+	// Skip intro -> Title
+	confirm := EmptyInput()
+	confirm.Confirm = true
+	s.Step(confirm)
+	if s.State != StateTitle {
+		t.Fatalf("state = %v, want StateTitle", s.State)
+	}
+
+	// Move down to OPTIONS and confirm
+	down := EmptyInput()
+	down.MenuDown = true
+	s.Step(down)
+	if s.TitleCursor != TitleMenuOptions {
+		t.Fatalf("TitleCursor = %d, want %d", s.TitleCursor, TitleMenuOptions)
+	}
+	s.Step(confirm)
+	if s.State != StateOptions {
+		t.Fatalf("state = %v, want StateOptions", s.State)
+	}
+
+	// Toggle ArtStyle to Classic
+	right := EmptyInput()
+	right.MenuRight = true
+	evs := s.Step(right)
+	if s.ArtStyle != ArtStyleClassic {
+		t.Fatalf("ArtStyle = %v, want ArtStyleClassic", s.ArtStyle)
+	}
+	sawChanged := false
+	for _, ev := range evs {
+		if ev == EventSettingsChanged {
+			sawChanged = true
+		}
+	}
+	if !sawChanged {
+		t.Errorf("toggling ArtStyle did not emit EventSettingsChanged")
+	}
+
+	// Replay Intro from Options
+	clickReplay := EmptyInput()
+	clickReplay.MenuClick = OptionsMenuReplayIntro
+	s.Step(clickReplay)
+	if s.State != StateIntro {
+		t.Fatalf("after Replay Intro, state = %v, want StateIntro", s.State)
+	}
+
+	// Win -> Credits -> Title
+	s.setState(StateWin)
+	s.Step(confirm)
+	if s.State != StateCredits {
+		t.Fatalf("after Win confirm, state = %v, want StateCredits", s.State)
+	}
+	s.Step(confirm)
+	if s.State != StateTitle {
+		t.Fatalf("after Credits confirm, state = %v, want StateTitle", s.State)
+	}
+
+	// Game Over -> Retry -> Build (preserving ArtStyle)
+	s.setState(StateOver)
+	s.OverCursor = OverMenuRetry
+	s.Step(confirm)
+	if s.State != StateBuild {
+		t.Fatalf("after Over retry, state = %v, want StateBuild", s.State)
+	}
+	if s.ArtStyle != ArtStyleClassic {
+		t.Errorf("ArtStyle after retry = %v, want ArtStyleClassic preserved", s.ArtStyle)
+	}
+}

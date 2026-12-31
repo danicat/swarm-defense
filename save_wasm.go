@@ -17,13 +17,19 @@
 package main
 
 import (
+	"encoding/json"
 	"strconv"
 	"syscall/js"
+
+	"swarm-defense/internal/sim"
 )
 
-const wasmScoreStorageKey = "swarm_defense_high_score"
+const (
+	wasmScoreStorageKey    = "swarm_defense_high_score"
+	wasmSettingsStorageKey = "swarm_defense_settings"
+)
 
-// LocalStorageScoreStore persists high scores in browser localStorage.
+// LocalStorageScoreStore persists high scores and settings in browser localStorage.
 type LocalStorageScoreStore struct{}
 
 // NewDefaultScoreStore returns the platform-native ScoreStore for WebAssembly.
@@ -63,4 +69,55 @@ func (l *LocalStorageScoreStore) Save(score int) {
 		return
 	}
 	storage.Call("setItem", wasmScoreStorageKey, strconv.Itoa(score))
+}
+
+func (l *LocalStorageScoreStore) LoadSettings() (settings UserSettings) {
+	settings = UserSettings{ArtStyle: sim.ArtStyleAnime, GameSpeed: 1}
+	defer func() {
+		_ = recover()
+	}()
+
+	storage := js.Global().Get("localStorage")
+	if !storage.Truthy() {
+		return settings
+	}
+	val := storage.Call("getItem", wasmSettingsStorageKey)
+	if val.IsNull() || val.IsUndefined() {
+		return settings
+	}
+	var data ScoreData
+	if err := json.Unmarshal([]byte(val.String()), &data); err != nil {
+		return settings
+	}
+	spd := data.GameSpeed
+	if spd != 2 {
+		spd = 1
+	}
+	return UserSettings{
+		ArtStyle:  parseArtStyle(data.ArtStyle),
+		Muted:     data.Muted,
+		GameSpeed: spd,
+	}
+}
+
+func (l *LocalStorageScoreStore) SaveSettings(settings UserSettings, highScore int) {
+	defer func() {
+		_ = recover()
+	}()
+
+	storage := js.Global().Get("localStorage")
+	if !storage.Truthy() {
+		return
+	}
+	data := ScoreData{
+		HighScore: highScore,
+		ArtStyle:  artStyleToString(settings.ArtStyle),
+		Muted:     settings.Muted,
+		GameSpeed: settings.GameSpeed,
+	}
+	raw, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	storage.Call("setItem", wasmSettingsStorageKey, string(raw))
 }

@@ -1,0 +1,31 @@
+{
+  "frames": [
+    {
+      "filename": "tile_foundation_0.png",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 32
+      },
+      "duration": 200
+    }
+  ],
+  "meta": {
+    "app": "swarm-defense-anime-pixel",
+    "version": "1.0",
+    "image": "tile_foundation.png",
+    "size": {
+      "w": 32,
+      "h": 32
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 0,
+        "direction": "forward"
+      }
+    ]
+  }
+}

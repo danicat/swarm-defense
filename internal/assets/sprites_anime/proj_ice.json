@@ -1,0 +1,41 @@
+{
+  "frames": [
+    {
+      "filename": "proj_ice_0.png",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "duration": 100
+    },
+    {
+      "filename": "proj_ice_1.png",
+      "frame": {
+        "x": 16,
+        "y": 0,
+        "w": 16,
+        "h": 16
+      },
+      "duration": 100
+    }
+  ],
+  "meta": {
+    "app": "swarm-defense-anime-pixel",
+    "version": "1.0",
+    "image": "proj_ice.png",
+    "size": {
+      "w": 32,
+      "h": 16
+    },
+    "frameTags": [
+      {
+        "name": "idle",
+        "from": 0,
+        "to": 1,
+        "direction": "forward"
+      }
+    ]
+  }
+}

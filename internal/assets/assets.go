@@ -20,14 +20,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"image"
+	_ "image/jpeg"
 	_ "image/png"
 	"path"
 
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
-//go:embed sprites/*.png sprites/*.json
+//go:embed sprites/*.png sprites/*.json sprites_anime/*.png sprites_anime/*.json art/*.jpg
 var SpriteFS embed.FS
+
+// StyleDirClassic and StyleDirAnime identify the embedded sprite set folders.
+const (
+	StyleDirClassic = "sprites"
+	StyleDirAnime   = "sprites_anime"
+)
 
 // AsepriteRect is a frame rectangle in an Aseprite JSON manifest.
 type AsepriteRect struct {
@@ -123,9 +130,15 @@ func (c *SpriteClip) FrameForTick(tick int) *ebiten.Image {
 	return c.Frames[len(c.Frames)-1]
 }
 
-// LoadManifest reads and validates an embedded Aseprite JSON manifest by asset base name.
+// LoadManifest reads and validates an embedded Aseprite JSON manifest from the
+// default (Classic) sprite directory.
 func LoadManifest(name string) (*AsepriteManifest, error) {
-	jsonPath := path.Join("sprites", name+".json")
+	return LoadManifestFrom(StyleDirClassic, name)
+}
+
+// LoadManifestFrom reads and validates an embedded Aseprite JSON manifest from dir.
+func LoadManifestFrom(dir, name string) (*AsepriteManifest, error) {
+	jsonPath := path.Join(dir, name+".json")
 	data, err := SpriteFS.ReadFile(jsonPath)
 	if err != nil {
 		return nil, fmt.Errorf("assets: read manifest %q: %w", jsonPath, err)
@@ -140,9 +153,14 @@ func LoadManifest(name string) (*AsepriteManifest, error) {
 	return &m, nil
 }
 
-// DecodeSpritePNG decodes an embedded PNG sprite sheet into an image.Image.
+// DecodeSpritePNG decodes an embedded PNG sprite sheet from the default (Classic) directory.
 func DecodeSpritePNG(name string) (image.Image, error) {
-	pngPath := path.Join("sprites", name+".png")
+	return DecodeSpritePNGFrom(StyleDirClassic, name)
+}
+
+// DecodeSpritePNGFrom decodes an embedded PNG sprite sheet from dir.
+func DecodeSpritePNGFrom(dir, name string) (image.Image, error) {
+	pngPath := path.Join(dir, name+".png")
 	data, err := SpriteFS.ReadFile(pngPath)
 	if err != nil {
 		return nil, fmt.Errorf("assets: read png %q: %w", pngPath, err)
@@ -154,14 +172,19 @@ func DecodeSpritePNG(name string) (image.Image, error) {
 	return img, nil
 }
 
-// LoadClip decodes the embedded PNG + Aseprite JSON for name and pre-slices all
-// frames into standalone Ebitengine images once at startup.
+// LoadClip decodes the embedded PNG + Aseprite JSON from the default (Classic) directory.
 func LoadClip(name string) (*SpriteClip, error) {
-	manifest, err := LoadManifest(name)
+	return LoadClipFrom(StyleDirClassic, name)
+}
+
+// LoadClipFrom decodes the embedded PNG + Aseprite JSON from dir and pre-slices all
+// frames into standalone Ebitengine images once at startup.
+func LoadClipFrom(dir, name string) (*SpriteClip, error) {
+	manifest, err := LoadManifestFrom(dir, name)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := DecodeSpritePNG(name)
+	decoded, err := DecodeSpritePNGFrom(dir, name)
 	if err != nil {
 		return nil, err
 	}
@@ -190,4 +213,18 @@ func LoadClip(name string) (*SpriteClip, error) {
 	}
 
 	return clip, nil
+}
+
+// LoadArtImage decodes an embedded 2D anime illustration JPEG from art/<name>.jpg.
+func LoadArtImage(name string) (*ebiten.Image, error) {
+	artPath := path.Join("art", name+".jpg")
+	data, err := SpriteFS.ReadFile(artPath)
+	if err != nil {
+		return nil, fmt.Errorf("assets: read art %q: %w", artPath, err)
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, fmt.Errorf("assets: decode art %q: %w", artPath, err)
+	}
+	return ebiten.NewImageFromImage(img), nil
 }

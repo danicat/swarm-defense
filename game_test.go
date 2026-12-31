@@ -63,3 +63,21 @@ func TestDispatchEventsSavesHighScore(t *testing.T) {
 		t.Errorf("store = (saves=%d, score=%d), want (1, 420)", store.saves, store.score)
 	}
 }
+
+func TestMenuHitTests(t *testing.T) {
+	if idx := hitTestTitleMenu(titleBtnX+10, titleBtnY+10); idx != sim.TitleMenuStart {
+		t.Errorf("hitTestTitleMenu start = %d, want %d", idx, sim.TitleMenuStart)
+	}
+	if idx := hitTestTitleMenu(titleBtnX+10, titleBtnY+titleBtnStride+10); idx != sim.TitleMenuOptions {
+		t.Errorf("hitTestTitleMenu options = %d, want %d", idx, sim.TitleMenuOptions)
+	}
+	if idx := hitTestOptionsMenu(optRowX+10, optRowY+10); idx != sim.OptionsMenuArtStyle {
+		t.Errorf("hitTestOptionsMenu artStyle = %d, want %d", idx, sim.OptionsMenuArtStyle)
+	}
+	if idx := hitTestOverMenu(overBtnX[0]+10, overBtnY+10); idx != sim.OverMenuRetry {
+		t.Errorf("hitTestOverMenu retry = %d, want %d", idx, sim.OverMenuRetry)
+	}
+	if idx := hitTestOverMenu(overBtnX[1]+10, overBtnY+10); idx != sim.OverMenuTitle {
+		t.Errorf("hitTestOverMenu title = %d, want %d", idx, sim.OverMenuTitle)
+	}
+}

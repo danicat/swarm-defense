@@ -14,13 +14,45 @@
 
 package main
 
+import "swarm-defense/internal/sim"
+
 // ScoreStore persists and retrieves the player's high score.
 type ScoreStore interface {
 	Load() int
 	Save(score int)
 }
 
-// ScoreData represents the JSON structure for high score persistence.
+// UserSettings holds player preferences persisted across sessions.
+type UserSettings struct {
+	ArtStyle  sim.ArtStyle
+	Muted     bool
+	GameSpeed int // 1 or 2
+}
+
+// SettingsStore is an optional extension of ScoreStore for persisting settings.
+type SettingsStore interface {
+	LoadSettings() UserSettings
+	SaveSettings(settings UserSettings, highScore int)
+}
+
+// ScoreData represents the JSON structure for high score and settings persistence.
 type ScoreData struct {
-	HighScore int `json:"high_score"`
+	HighScore int    `json:"high_score"`
+	ArtStyle  string `json:"art_style,omitempty"`
+	Muted     bool   `json:"muted,omitempty"`
+	GameSpeed int    `json:"game_speed,omitempty"`
+}
+
+func artStyleToString(a sim.ArtStyle) string {
+	if a == sim.ArtStyleClassic {
+		return "classic"
+	}
+	return "anime"
+}
+
+func parseArtStyle(s string) sim.ArtStyle {
+	if s == "classic" {
+		return sim.ArtStyleClassic
+	}
+	return sim.ArtStyleAnime
 }

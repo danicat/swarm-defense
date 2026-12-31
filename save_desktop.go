@@ -22,6 +22,8 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+
+	"swarm-defense/internal/sim"
 )
 
 const (
@@ -78,7 +80,8 @@ func (f *FileScoreStore) Load() int {
 	return score
 }
 
-// Save persists the high score using an atomic write in the user config directory.
+// Save persists the high score using an atomic write in the user config directory,
+// preserving any previously stored settings.
 func (f *FileScoreStore) Save(score int) {
 	path, err := f.path()
 	if err != nil {
@@ -86,9 +89,61 @@ func (f *FileScoreStore) Save(score int) {
 		return
 	}
 
-	if err := saveToFile(path, ScoreData{HighScore: score}); err != nil {
+	data := loadDataOrDefault(path)
+	data.HighScore = score
+	if err := saveToFile(path, data); err != nil {
 		log.Printf("warning: could not save high score: %v", err)
 	}
+}
+
+// LoadSettings retrieves saved user preferences, defaulting to Anime Pixel, unmuted, 1x speed.
+func (f *FileScoreStore) LoadSettings() UserSettings {
+	path, err := f.path()
+	if err != nil {
+		return UserSettings{ArtStyle: sim.ArtStyleAnime, GameSpeed: 1}
+	}
+	data := loadDataOrDefault(path)
+	spd := data.GameSpeed
+	if spd != 2 {
+		spd = 1
+	}
+	return UserSettings{
+		ArtStyle:  parseArtStyle(data.ArtStyle),
+		Muted:     data.Muted,
+		GameSpeed: spd,
+	}
+}
+
+// SaveSettings persists both user preferences and high score atomically.
+func (f *FileScoreStore) SaveSettings(settings UserSettings, highScore int) {
+	path, err := f.path()
+	if err != nil {
+		log.Printf("warning: could not resolve settings path: %v", err)
+		return
+	}
+	data := loadDataOrDefault(path)
+	if highScore > data.HighScore {
+		data.HighScore = highScore
+	}
+	data.ArtStyle = artStyleToString(settings.ArtStyle)
+	data.Muted = settings.Muted
+	data.GameSpeed = settings.GameSpeed
+	if err := saveToFile(path, data); err != nil {
+		log.Printf("warning: could not save settings: %v", err)
+	}
+}
+
+func loadDataOrDefault(path string) ScoreData {
+	file, err := os.Open(path)
+	if err != nil {
+		return ScoreData{ArtStyle: "anime", GameSpeed: 1}
+	}
+	defer file.Close()
+	var data ScoreData
+	if err := json.NewDecoder(file).Decode(&data); err != nil {
+		return ScoreData{ArtStyle: "anime", GameSpeed: 1}
+	}
+	return data
 }
 
 func highScorePath() (string, error) {

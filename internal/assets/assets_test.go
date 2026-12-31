@@ -57,27 +57,59 @@ var expectedClips = []struct {
 }
 
 func TestEmbeddedSpritesAndManifestsValid(t *testing.T) {
-	for _, tc := range expectedClips {
-		m, err := LoadManifest(tc.name)
-		if err != nil {
-			t.Fatalf("LoadManifest(%q) error: %v", tc.name, err)
-		}
-		if len(m.Frames) < tc.minFrames {
-			t.Errorf("%q frames = %d, want >= %d", tc.name, len(m.Frames), tc.minFrames)
-		}
-		img, err := DecodeSpritePNG(tc.name)
-		if err != nil {
-			t.Fatalf("DecodeSpritePNG(%q) error: %v", tc.name, err)
-		}
-		bounds := img.Bounds()
-		for i, f := range m.Frames {
-			if f.Frame.W != tc.w || f.Frame.H != tc.h {
-				t.Errorf("%q frame %d size = %dx%d, want %dx%d", tc.name, i, f.Frame.W, f.Frame.H, tc.w, tc.h)
+	for _, dir := range []string{StyleDirClassic, StyleDirAnime} {
+		for _, tc := range expectedClips {
+			m, err := LoadManifestFrom(dir, tc.name)
+			if err != nil {
+				t.Fatalf("LoadManifestFrom(%q, %q) error: %v", dir, tc.name, err)
 			}
-			r := image.Rect(f.Frame.X, f.Frame.Y, f.Frame.X+f.Frame.W, f.Frame.Y+f.Frame.H)
-			if !r.In(bounds) {
-				t.Errorf("%q frame %d rect %v out of PNG bounds %v", tc.name, i, r, bounds)
+			if len(m.Frames) < tc.minFrames {
+				t.Errorf("%s/%q frames = %d, want >= %d", dir, tc.name, len(m.Frames), tc.minFrames)
+			}
+			img, err := DecodeSpritePNGFrom(dir, tc.name)
+			if err != nil {
+				t.Fatalf("DecodeSpritePNGFrom(%q, %q) error: %v", dir, tc.name, err)
+			}
+			bounds := img.Bounds()
+			for i, f := range m.Frames {
+				if f.Frame.W != tc.w || f.Frame.H != tc.h {
+					t.Errorf("%s/%q frame %d size = %dx%d, want %dx%d", dir, tc.name, i, f.Frame.W, f.Frame.H, tc.w, tc.h)
+				}
+				r := image.Rect(f.Frame.X, f.Frame.Y, f.Frame.X+f.Frame.W, f.Frame.Y+f.Frame.H)
+				if !r.In(bounds) {
+					t.Errorf("%s/%q frame %d rect %v out of PNG bounds %v", dir, tc.name, i, r, bounds)
+				}
 			}
 		}
+	}
+}
+
+func TestEmbeddedAnimeArtAndIntroVideoValid(t *testing.T) {
+	for _, name := range []string{"title_anime", "win_anime", "gameover_anime"} {
+		data, err := SpriteFS.ReadFile("art/" + name + ".jpg")
+		if err != nil || len(data) == 0 {
+			t.Fatalf("missing embedded art %q: err=%v len=%d", name, err, len(data))
+		}
+	}
+
+	stream, err := ParseVideoStream(IntroVideoFrames)
+	if err != nil {
+		t.Fatalf("ParseVideoStream() error: %v", err)
+	}
+	if stream.Width != 320 || stream.Height != 180 || stream.FPS != 10 {
+		t.Errorf("video header = %dx%d@%dfps, want 320x180@10fps", stream.Width, stream.Height, stream.FPS)
+	}
+	if len(stream.Frames) < 200 {
+		t.Errorf("video frame count = %d, want >= 200 (>=20s)", len(stream.Frames))
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, stream.Width, stream.Height))
+	if err := stream.DecodeFrameInto(0, dst); err != nil {
+		t.Fatalf("DecodeFrameInto(0) error: %v", err)
+	}
+	if err := stream.DecodeFrameInto(len(stream.Frames)-1, dst); err != nil {
+		t.Fatalf("DecodeFrameInto(last) error: %v", err)
+	}
+	if len(IntroVideoAudio) == 0 {
+		t.Fatalf("IntroVideoAudio is empty")
 	}
 }

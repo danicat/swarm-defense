@@ -17,13 +17,14 @@ package main
 import (
 	"fmt"
 
+	"github.com/hajimehoshi/ebiten/v2"
+
 	"swarm-defense/internal/assets"
 	"swarm-defense/internal/sim"
 )
 
-// SpriteSystem holds all pre-sliced, zero-allocation sprite clips loaded from
-// embedded PNG sprite sheets and Aseprite JSON manifests at boot.
-type SpriteSystem struct {
+// SpritePack holds one complete art style's pre-sliced sprite clips.
+type SpritePack struct {
 	GrassA      *assets.SpriteClip
 	GrassB      *assets.SpriteClip
 	Path        *assets.SpriteClip
@@ -37,39 +38,58 @@ type SpriteSystem struct {
 	Projectiles [6]*assets.SpriteClip
 }
 
-// NewSpriteSystem loads and pre-slices every embedded PNG + Aseprite JSON
-// sprite sheet once at boot. It fails fast if any embedded asset is missing or invalid.
-func NewSpriteSystem() (*SpriteSystem, error) {
+// SpriteSystem holds both art styles (Anime Pixel and Classic) plus 2D anime
+// key visuals pre-loaded once at boot so toggling styles is instant and zero-alloc.
+type SpriteSystem struct {
+	Anime      *SpritePack
+	Classic    *SpritePack
+	TitleArt   *ebiten.Image
+	WinArt     *ebiten.Image
+	GameOverArt *ebiten.Image
+}
+
+// Pack returns the active SpritePack for the given sim.ArtStyle.
+func (s *SpriteSystem) Pack(style sim.ArtStyle) *SpritePack {
+	if s == nil {
+		return nil
+	}
+	if style == sim.ArtStyleClassic {
+		return s.Classic
+	}
+	return s.Anime
+}
+
+func loadSpritePack(dir string) (*SpritePack, error) {
 	mustLoad := func(name string) (*assets.SpriteClip, error) {
-		clip, err := assets.LoadClip(name)
+		clip, err := assets.LoadClipFrom(dir, name)
 		if err != nil {
-			return nil, fmt.Errorf("sprites: load %q: %w", name, err)
+			return nil, fmt.Errorf("sprites(%s): load %q: %w", dir, name, err)
 		}
 		return clip, nil
 	}
 
-	sys := &SpriteSystem{}
+	p := &SpritePack{}
 	var err error
 
-	if sys.GrassA, err = mustLoad("tile_grass_a"); err != nil {
+	if p.GrassA, err = mustLoad("tile_grass_a"); err != nil {
 		return nil, err
 	}
-	if sys.GrassB, err = mustLoad("tile_grass_b"); err != nil {
+	if p.GrassB, err = mustLoad("tile_grass_b"); err != nil {
 		return nil, err
 	}
-	if sys.Path, err = mustLoad("tile_path"); err != nil {
+	if p.Path, err = mustLoad("tile_path"); err != nil {
 		return nil, err
 	}
-	if sys.Obstacle, err = mustLoad("tile_obstacle"); err != nil {
+	if p.Obstacle, err = mustLoad("tile_obstacle"); err != nil {
 		return nil, err
 	}
-	if sys.Foundation, err = mustLoad("tile_foundation"); err != nil {
+	if p.Foundation, err = mustLoad("tile_foundation"); err != nil {
 		return nil, err
 	}
-	if sys.EnemyBase, err = mustLoad("tile_enemy_base"); err != nil {
+	if p.EnemyBase, err = mustLoad("tile_enemy_base"); err != nil {
 		return nil, err
 	}
-	if sys.PlayerBase, err = mustLoad("tile_player_base"); err != nil {
+	if p.PlayerBase, err = mustLoad("tile_player_base"); err != nil {
 		return nil, err
 	}
 
@@ -80,7 +100,7 @@ func NewSpriteSystem() (*SpriteSystem, error) {
 		sim.BldGoldMine: "bld_mine",
 	}
 	for i, name := range buildingNames {
-		if sys.Buildings[i], err = mustLoad(name); err != nil {
+		if p.Buildings[i], err = mustLoad(name); err != nil {
 			return nil, err
 		}
 	}
@@ -92,7 +112,7 @@ func NewSpriteSystem() (*SpriteSystem, error) {
 		sim.UnitHealer: "unit_healer",
 	}
 	for i, name := range unitNames {
-		if sys.Units[i], err = mustLoad(name); err != nil {
+		if p.Units[i], err = mustLoad(name); err != nil {
 			return nil, err
 		}
 	}
@@ -109,7 +129,7 @@ func NewSpriteSystem() (*SpriteSystem, error) {
 		sim.EnemyDragonBoss: "enemy_dragon_boss",
 	}
 	for i, name := range enemyNames {
-		if sys.Enemies[i], err = mustLoad(name); err != nil {
+		if p.Enemies[i], err = mustLoad(name); err != nil {
 			return nil, err
 		}
 	}
@@ -123,10 +143,42 @@ func NewSpriteSystem() (*SpriteSystem, error) {
 		sim.ProjHealBeam:   "proj_heal",
 	}
 	for i, name := range projNames {
-		if sys.Projectiles[i], err = mustLoad(name); err != nil {
+		if p.Projectiles[i], err = mustLoad(name); err != nil {
 			return nil, err
 		}
 	}
 
-	return sys, nil
+	return p, nil
+}
+
+// NewSpriteSystem loads both embedded sprite sets (Anime Pixel and Classic)
+// and the 2D anime key visuals once at boot.
+func NewSpriteSystem() (*SpriteSystem, error) {
+	classic, err := loadSpritePack(assets.StyleDirClassic)
+	if err != nil {
+		return nil, err
+	}
+	anime, err := loadSpritePack(assets.StyleDirAnime)
+	if err != nil {
+		return nil, err
+	}
+	titleArt, err := assets.LoadArtImage("title_anime")
+	if err != nil {
+		return nil, err
+	}
+	winArt, err := assets.LoadArtImage("win_anime")
+	if err != nil {
+		return nil, err
+	}
+	overArt, err := assets.LoadArtImage("gameover_anime")
+	if err != nil {
+		return nil, err
+	}
+	return &SpriteSystem{
+		Anime:       anime,
+		Classic:     classic,
+		TitleArt:    titleArt,
+		WinArt:      winArt,
+		GameOverArt: overArt,
+	}, nil
 }

@@ -30,7 +30,25 @@ const (
 	hudCatalogY   = 396
 	hudSlotSize   = 36
 	hudSlotStride = hudSlotSize + 8
+
+	titleBtnX      = 210
+	titleBtnY      = 264
+	titleBtnW      = 220
+	titleBtnH      = 30
+	titleBtnStride = 36
+
+	optRowX      = 116
+	optRowY      = 126
+	optRowW      = 408
+	optRowH      = 28
+	optRowStride = 34
+
+	overBtnY = 398
+	overBtnW = 176
+	overBtnH = 32
 )
+
+var overBtnX = [2]int{134, 330}
 
 var slotKeys = [8]ebiten.Key{
 	ebiten.Key1, ebiten.Key2, ebiten.Key3, ebiten.Key4,
@@ -42,12 +60,13 @@ type Game struct {
 	sim     *sim.Sim
 	sounds  *SoundSystem
 	sprites *SpriteSystem
+	intro   *IntroPlayer
 	store   ScoreStore
 	drawOp  ebiten.DrawImageOptions
 }
 
-// NewGame initializes the simulation, pre-renders audio buffers, and pre-slices
-// all embedded sprite sheets once at startup.
+// NewGame initializes the simulation, pre-renders audio buffers, pre-slices
+// both embedded sprite sheets, and prepares the opening FMV player once at startup.
 func NewGame() (*Game, error) {
 	sprites, err := NewSpriteSystem()
 	if err != nil {
@@ -58,10 +77,25 @@ func NewGame() (*Game, error) {
 	if ctx == nil {
 		ctx = audio.NewContext(audioSampleRate)
 	}
+	sounds := NewSoundSystem(ctx)
+	intro, err := NewIntroPlayer(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("init intro video: %w", err)
+	}
+
+	s := sim.New(time.Now().UnixNano(), store.Load())
+	if ss, ok := store.(SettingsStore); ok {
+		cfg := ss.LoadSettings()
+		s.ArtStyle = cfg.ArtStyle
+		s.GameSpeed = cfg.GameSpeed
+		sounds.SetMuted(cfg.Muted)
+	}
+
 	return &Game{
-		sim:     sim.New(time.Now().UnixNano(), store.Load()),
-		sounds:  NewSoundSystem(ctx),
+		sim:     s,
+		sounds:  sounds,
 		sprites: sprites,
+		intro:   intro,
 		store:   store,
 	}, nil
 }
@@ -74,12 +108,13 @@ func (g *Game) Update() error {
 
 	if inpututil.IsKeyJustPressed(ebiten.KeyM) {
 		g.sounds.ToggleMute()
+		g.saveSettings()
 	}
 
 	g.sounds.Step()
 
 	in := g.pollInput()
-	if in.Confirm || in.ClickPlayfield || in.ClickHUD || in.StartWave || in.SelectSlot >= 0 {
+	if g.sim.State != sim.StateIntro && (in.Confirm || in.MenuClick >= 0 || in.ClickPlayfield || in.ClickHUD || in.StartWave || in.SelectSlot >= 0) {
 		g.sounds.StartBGM()
 	}
 
@@ -92,11 +127,19 @@ func (g *Game) Update() error {
 		g.dispatchEvents(extraEvents)
 	}
 
+	// Keep FMV opening video and audio synced, pausing gameplay BGM during intro.
+	if g.sim.State == sim.StateIntro {
+		g.sounds.PauseBGM()
+	}
+	if g.intro != nil {
+		g.intro.Sync(g.sim.State, g.sim.StateTicks, g.sounds.IsMuted())
+	}
+
 	return nil
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
-	DrawUI(screen, g.sim, g.sprites, g.sounds, &g.drawOp)
+	DrawUI(screen, g.sim, g.sprites, g.sounds, g.intro, &g.drawOp)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -109,10 +152,16 @@ func (g *Game) pollInput() sim.Input {
 		CursorGridX: mx / sim.TileSize,
 		CursorGridY: my / sim.TileSize,
 		SelectSlot:  -1,
-		Confirm:     inpututil.IsKeyJustPressed(ebiten.KeyEnter),
+		MenuHover:   -1,
+		MenuClick:   -1,
+		Confirm:     inpututil.IsKeyJustPressed(ebiten.KeyEnter) || inpututil.IsKeyJustPressed(ebiten.KeyNumpadEnter),
 		StartWave:   inpututil.IsKeyJustPressed(ebiten.KeySpace),
 		Cancel:      inpututil.IsKeyJustPressed(ebiten.KeyEscape) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
 		ToggleSpeed: inpututil.IsKeyJustPressed(ebiten.KeyF) || inpututil.IsKeyJustPressed(ebiten.KeyTab),
+		MenuUp:      inpututil.IsKeyJustPressed(ebiten.KeyArrowUp) || inpututil.IsKeyJustPressed(ebiten.KeyW),
+		MenuDown:    inpututil.IsKeyJustPressed(ebiten.KeyArrowDown) || inpututil.IsKeyJustPressed(ebiten.KeyS),
+		MenuLeft:    inpututil.IsKeyJustPressed(ebiten.KeyArrowLeft) || inpututil.IsKeyJustPressed(ebiten.KeyA),
+		MenuRight:   inpututil.IsKeyJustPressed(ebiten.KeyArrowRight) || inpututil.IsKeyJustPressed(ebiten.KeyD),
 	}
 
 	for i, k := range slotKeys {
@@ -122,16 +171,46 @@ func (g *Game) pollInput() sim.Input {
 		}
 	}
 
+	// Hover detection for interactive menus
+	switch g.sim.State {
+	case sim.StateTitle:
+		in.MenuHover = hitTestTitleMenu(mx, my)
+	case sim.StateOptions:
+		in.MenuHover = hitTestOptionsMenu(mx, my)
+	case sim.StateOver:
+		in.MenuHover = hitTestOverMenu(mx, my)
+	}
+
+	// Space also acts as Confirm in non-gameplay screens
+	if in.StartWave && g.sim.State != sim.StateBuild && g.sim.State != sim.StateAttack {
+		in.Confirm = true
+	}
+
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) {
-		if g.sim.State == sim.StateIntro || g.sim.State == sim.StateTitle || g.sim.State == sim.StateWin || g.sim.State == sim.StateOver {
+		switch g.sim.State {
+		case sim.StateIntro, sim.StateWin, sim.StateCredits:
 			in.Confirm = true
-		} else if my >= sim.PlayfieldHeight {
-			if slot := hitTestCatalog(mx, my); slot >= 0 {
-				in.SelectSlot = slot
-				in.ClickHUD = true
+		case sim.StateTitle:
+			if idx := hitTestTitleMenu(mx, my); idx >= 0 {
+				in.MenuClick = idx
 			}
-		} else {
-			in.ClickPlayfield = true
+		case sim.StateOptions:
+			if idx := hitTestOptionsMenu(mx, my); idx >= 0 {
+				in.MenuClick = idx
+			}
+		case sim.StateOver:
+			if idx := hitTestOverMenu(mx, my); idx >= 0 {
+				in.MenuClick = idx
+			}
+		default:
+			if my >= sim.PlayfieldHeight {
+				if slot := hitTestCatalog(mx, my); slot >= 0 {
+					in.SelectSlot = slot
+					in.ClickHUD = true
+				}
+			} else {
+				in.ClickPlayfield = true
+			}
 		}
 	}
 
@@ -149,6 +228,57 @@ func hitTestCatalog(mx, my int) int {
 		}
 	}
 	return -1
+}
+
+func hitTestTitleMenu(mx, my int) int {
+	if mx < titleBtnX || mx > titleBtnX+titleBtnW {
+		return -1
+	}
+	for i := 0; i < sim.TitleMenuCount; i++ {
+		y1 := titleBtnY + i*titleBtnStride
+		if my >= y1 && my <= y1+titleBtnH {
+			return i
+		}
+	}
+	return -1
+}
+
+func hitTestOptionsMenu(mx, my int) int {
+	if mx < optRowX || mx > optRowX+optRowW {
+		return -1
+	}
+	for i := 0; i < sim.OptionsMenuCount; i++ {
+		y1 := optRowY + i*optRowStride
+		if my >= y1 && my <= y1+optRowH {
+			return i
+		}
+	}
+	return -1
+}
+
+func hitTestOverMenu(mx, my int) int {
+	if my < overBtnY || my > overBtnY+overBtnH {
+		return -1
+	}
+	for i := 0; i < sim.OverMenuCount; i++ {
+		if mx >= overBtnX[i] && mx <= overBtnX[i]+overBtnW {
+			return i
+		}
+	}
+	return -1
+}
+
+func (g *Game) saveSettings() {
+	if g.store == nil || g.sim == nil {
+		return
+	}
+	if ss, ok := g.store.(SettingsStore); ok {
+		ss.SaveSettings(UserSettings{
+			ArtStyle:  g.sim.ArtStyle,
+			Muted:     g.sounds.IsMuted(),
+			GameSpeed: g.sim.GameSpeed,
+		}, g.sim.HighScore)
+	}
 }
 
 func (g *Game) dispatchEvents(events []sim.EventKind) {
@@ -192,6 +322,10 @@ func (g *Game) dispatchEvents(events []sim.EventKind) {
 			if g.store != nil {
 				g.store.Save(g.sim.HighScore)
 			}
+		case sim.EventToggleMute:
+			g.sounds.ToggleMute()
+		case sim.EventSettingsChanged:
+			g.saveSettings()
 		}
 	}
 }

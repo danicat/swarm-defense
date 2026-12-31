@@ -34,6 +34,11 @@ type Sim struct {
 	HighScore  int
 	BaseHealth int
 	GameSpeed  int // 1 or 2
+	ArtStyle   ArtStyle
+
+	TitleCursor   int
+	OptionsCursor int
+	OverCursor    int
 
 	Grid [GridWidth][GridHeight]TileType
 
@@ -73,17 +78,43 @@ func New(seed int64, highScore int) *Sim {
 	return s
 }
 
-// Reset restores the simulation to a fresh match while preserving HighScore.
+// Reset restores the simulation to a fresh match at StateIntro while preserving
+// HighScore and user settings (ArtStyle, GameSpeed).
 func (s *Sim) Reset() {
-	s.rng = rand.New(rand.NewSource(s.seed))
+	s.resetMatch()
 	s.setState(StateIntro)
+}
+
+// ResetToTitle restores match state and opens the Title screen.
+func (s *Sim) ResetToTitle() {
+	s.resetMatch()
+	s.TitleCursor = TitleMenuStart
+	s.setState(StateTitle)
+}
+
+// ResetToBuild restores match state and begins Wave 1 build phase immediately.
+func (s *Sim) ResetToBuild() {
+	s.resetMatch()
+	s.setState(StateBuild)
+	s.WaveTicks = BuildPhaseTicks
+	s.WaveBannerText = fmt.Sprintf("WAVE %d: %s", s.Wave, WaveName(s.Wave))
+	s.WaveBannerTicks = 120
+}
+
+func (s *Sim) resetMatch() {
+	s.rng = rand.New(rand.NewSource(s.seed))
 	s.TotalTicks = 0
 	s.Gold = InitialGold
 	s.Lives = InitialLives
 	s.Wave = 1
 	s.Score = 0
 	s.BaseHealth = InitialBaseHealth
-	s.GameSpeed = 1
+	if s.GameSpeed != 2 {
+		s.GameSpeed = 1
+	}
+	s.TitleCursor = TitleMenuStart
+	s.OptionsCursor = OptionsMenuArtStyle
+	s.OverCursor = OverMenuRetry
 	s.SelectedCatalog = -1
 	s.CursorX = 0
 	s.CursorY = 0
@@ -218,29 +249,153 @@ func (s *Sim) Step(in Input) []EventKind {
 
 	switch s.State {
 	case StateIntro:
-		if s.StateTicks >= IntroDurationTicks || in.Confirm {
+		if s.StateTicks >= IntroDurationTicks || in.Confirm || in.Cancel {
+			s.TitleCursor = TitleMenuStart
 			s.setState(StateTitle)
 		}
 	case StateTitle:
-		if in.Confirm {
-			s.setState(StateBuild)
-			s.WaveTicks = BuildPhaseTicks
-			s.WaveBannerText = fmt.Sprintf("WAVE %d: %s", s.Wave, WaveName(s.Wave))
-			s.WaveBannerTicks = 120
-			s.emit(EventSelectSlot)
-		}
+		s.updateTitleMenu(in)
+	case StateOptions:
+		s.updateOptionsMenu(in)
 	case StateBuild:
 		s.updateBuildPhase(in)
 	case StateAttack:
 		s.handlePlacementInput(in)
 		s.updateAttackPhase()
-	case StateWin, StateOver:
-		if in.Confirm {
-			s.Reset()
+	case StateWin:
+		if s.StateTicks >= WinDurationTicks || in.Confirm || in.Cancel {
+			s.setState(StateCredits)
+		}
+	case StateOver:
+		s.updateGameOverMenu(in)
+	case StateCredits:
+		if s.StateTicks >= CreditsDurationTicks || in.Confirm || in.Cancel {
+			s.ResetToTitle()
 		}
 	}
 
 	return s.events
+}
+
+func (s *Sim) updateTitleMenu(in Input) {
+	if in.MenuHover >= 0 && in.MenuHover < TitleMenuCount {
+		s.TitleCursor = in.MenuHover
+	}
+	if in.MenuUp {
+		s.TitleCursor = (s.TitleCursor + TitleMenuCount - 1) % TitleMenuCount
+		s.emit(EventSelectSlot)
+	}
+	if in.MenuDown {
+		s.TitleCursor = (s.TitleCursor + 1) % TitleMenuCount
+		s.emit(EventSelectSlot)
+	}
+	activate := in.Confirm
+	if in.MenuClick >= 0 && in.MenuClick < TitleMenuCount {
+		s.TitleCursor = in.MenuClick
+		activate = true
+	}
+	if !activate {
+		return
+	}
+	s.emit(EventSelectSlot)
+	switch s.TitleCursor {
+	case TitleMenuStart:
+		s.setState(StateBuild)
+		s.WaveTicks = BuildPhaseTicks
+		s.WaveBannerText = fmt.Sprintf("WAVE %d: %s", s.Wave, WaveName(s.Wave))
+		s.WaveBannerTicks = 120
+	case TitleMenuOptions:
+		s.OptionsCursor = OptionsMenuArtStyle
+		s.setState(StateOptions)
+	case TitleMenuCredits:
+		s.setState(StateCredits)
+	}
+}
+
+func (s *Sim) updateOptionsMenu(in Input) {
+	if in.Cancel {
+		s.emit(EventSelectSlot)
+		s.setState(StateTitle)
+		return
+	}
+	if in.MenuHover >= 0 && in.MenuHover < OptionsMenuCount {
+		s.OptionsCursor = in.MenuHover
+	}
+	if in.MenuUp {
+		s.OptionsCursor = (s.OptionsCursor + OptionsMenuCount - 1) % OptionsMenuCount
+		s.emit(EventSelectSlot)
+	}
+	if in.MenuDown {
+		s.OptionsCursor = (s.OptionsCursor + 1) % OptionsMenuCount
+		s.emit(EventSelectSlot)
+	}
+	activate := in.Confirm || in.MenuLeft || in.MenuRight
+	if in.MenuClick >= 0 && in.MenuClick < OptionsMenuCount {
+		s.OptionsCursor = in.MenuClick
+		activate = true
+	}
+	if !activate {
+		return
+	}
+	switch s.OptionsCursor {
+	case OptionsMenuArtStyle:
+		if s.ArtStyle == ArtStyleAnime {
+			s.ArtStyle = ArtStyleClassic
+		} else {
+			s.ArtStyle = ArtStyleAnime
+		}
+		s.emit(EventSelectSlot)
+		s.emit(EventSettingsChanged)
+	case OptionsMenuAudio:
+		s.emit(EventToggleMute)
+		s.emit(EventSettingsChanged)
+	case OptionsMenuSpeed:
+		if s.GameSpeed == 1 {
+			s.GameSpeed = 2
+		} else {
+			s.GameSpeed = 1
+		}
+		s.emit(EventSelectSlot)
+		s.emit(EventSettingsChanged)
+	case OptionsMenuReplayIntro:
+		if in.Confirm || in.MenuClick == OptionsMenuReplayIntro {
+			s.emit(EventSelectSlot)
+			s.setState(StateIntro)
+		}
+	case OptionsMenuBack:
+		if in.Confirm || in.MenuClick == OptionsMenuBack {
+			s.emit(EventSelectSlot)
+			s.setState(StateTitle)
+		}
+	}
+}
+
+func (s *Sim) updateGameOverMenu(in Input) {
+	if in.MenuHover >= 0 && in.MenuHover < OverMenuCount {
+		s.OverCursor = in.MenuHover
+	}
+	if in.MenuUp || in.MenuLeft {
+		s.OverCursor = (s.OverCursor + OverMenuCount - 1) % OverMenuCount
+		s.emit(EventSelectSlot)
+	}
+	if in.MenuDown || in.MenuRight {
+		s.OverCursor = (s.OverCursor + 1) % OverMenuCount
+		s.emit(EventSelectSlot)
+	}
+	activate := in.Confirm
+	if in.MenuClick >= 0 && in.MenuClick < OverMenuCount {
+		s.OverCursor = in.MenuClick
+		activate = true
+	}
+	if !activate {
+		return
+	}
+	s.emit(EventSelectSlot)
+	if s.OverCursor == OverMenuRetry {
+		s.ResetToBuild()
+	} else {
+		s.ResetToTitle()
+	}
 }
 
 func (s *Sim) handlePlacementInput(in Input) {
